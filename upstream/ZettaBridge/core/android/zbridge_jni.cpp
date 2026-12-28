@@ -8,6 +8,7 @@
 
 #include "guest_jni_runtime.h"
 #include "zb/elf_fixups.h"
+#include "zb/frame_clock.h"
 #include "zb/log.h"
 #include "zb/runtime_report.h"
 #include "zb/zbridge.h"
@@ -228,6 +229,11 @@ JNIEXPORT void JNICALL Java_com_zettabridge_core_ZBridge_setPreciseFaults(JNIEnv
 // Must be called before the guest JNI runtime is constructed: it reads ZB_GL_DIAGNOSTICS once.
 JNIEXPORT void JNICALL Java_com_zettabridge_core_ZBridge_setGlDiagnostics(JNIEnv*, jclass, jboolean enabled) {
     ::setenv("ZB_GL_DIAGNOSTICS", enabled ? "1" : "0", 1);
+}
+
+// static native void setDisplayRefreshRate(float hz)
+JNIEXPORT void JNICALL Java_com_zettabridge_core_ZBridge_setDisplayRefreshRate(JNIEnv*, jclass, jfloat hz) {
+    zb::set_display_refresh_rate(hz);
 }
 
 }  // extern "C"

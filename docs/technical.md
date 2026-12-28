@@ -41,6 +41,13 @@ picked file by its own path. After each import, `GamePatches.java` changes two i
 `libminecraftpe.so`, so the skin picker no longer asks. The change is only applied if the
 function's bytes match this build of the game exactly.
 
+**Even movement.** `Timer::advanceTime` moves the game on by a clock in whole milliseconds, read
+whenever the CPU gets there, while the display shows the frames exactly one refresh apart. The
+camera therefore moved too far or not far enough in most frames, on the phones the game was made
+for too. `GamePatches.java` points the function at the runtime's frame clock (`frame_clock.h`),
+which advances by whole refreshes and follows real time slowly. `setprop debug.zb.frame_clock 0`
+gives the game its own arithmetic back at the next start.
+
 ## Layout
 
 | Path | What |

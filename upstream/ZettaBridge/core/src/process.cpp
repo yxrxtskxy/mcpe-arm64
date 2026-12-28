@@ -32,6 +32,7 @@
 
 #include "zb/elf_fixups.h"
 #include "zb/elf_loader.h"
+#include "zb/frame_clock.h"
 #include "zb/hang_watchdog.h"
 #include "zb/hitch_trace.h"
 #include "zb/initial_stack.h"
@@ -540,6 +541,10 @@ bool Process::dispatch_stop(GuestThread& thread, const Stop& stop) {
         }
         if (stop.swi >= kSpinWaitSvcBase && stop.swi <= kSpinWaitSvcLast) {
             spin_wait(thread, thread.regs()[stop.swi - kSpinWaitSvcBase]);
+            return true;
+        }
+        if (stop.swi == kFrameTimeSvc) {
+            serve_frame_time(thread);
             return true;
         }
         if (stop.swi == kHostReturnSwi) {

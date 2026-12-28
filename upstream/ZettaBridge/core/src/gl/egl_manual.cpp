@@ -18,6 +18,7 @@
 
 #include "gl/gl_diagnostics.h"
 #include "zb/egl_hostcalls.h"
+#include "zb/frame_clock.h"
 #include "zb/guest_thread.h"
 #include "zb/hitch_trace.h"
 #include "zb/host_egl.h"
@@ -489,6 +490,7 @@ bool zbegl_manual_eglSwapBuffers(HostEgl& host, HostEgl::Call& call) {
     if (gl_diagnostics_enabled()) gl_diagnose_swap();
     raise_render_thread(call.thread());
     hitch_frame_boundary(call.thread());
+    frame_clock_boundary();
     call.set_result(host.backend().eglSwapBuffers(dpy, surface));
     return true;
 }

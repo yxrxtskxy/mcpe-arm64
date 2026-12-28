@@ -19,6 +19,7 @@ add_library(zbcore STATIC
     src/elf_fixups.cpp
     src/elf_symbols.cpp
     src/elf_loader.cpp
+    src/frame_clock.cpp
     src/guest_memory.cpp
     src/guest_thread.cpp
     src/hang_watchdog.cpp

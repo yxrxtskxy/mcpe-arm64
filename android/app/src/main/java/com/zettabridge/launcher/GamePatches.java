@@ -50,6 +50,33 @@ final class GamePatches {
         new Edit(0x6a, hex("1146")),      // mov r1, r2                 the std::function
     };
 
+    // Frame time. Timer::advanceTime moves the game on by what a clock in whole milliseconds, read at
+    // whatever moment the CPU gets there, says has passed since the last frame. The display shows the
+    // frames exactly one refresh apart, so the camera moved by too much or too little in most frames,
+    // and walking jittered at any frame rate, on the phones the game was made for too. The time now
+    // comes from the runtime's frame clock (core/include/zb/frame_clock.h). From +0x24, r0 holding
+    // the clock's reading, over a correction between two clocks that are the same clock here:
+    //   vmov s0, r0; ldr r2, [r4, #0x18]; mov r1, r4; strd r0, r0, [r4, #0x18]
+    //   svc #0x60                          r0 = the seconds to advance by
+    //   b +0x7e                            the rest of the function
+    //   +0x96 vmov s2, r0                 in place of this reading less the last one
+    private static final String TIMER_FUNCTION = "_ZN5Timer11advanceTimeEv";
+    private static final byte[] TIMER_ORIGINAL = hex(
+            "10b50446606a00280adb1fbf01216160"
+            + "0138606218bf10bd0020c4e9010010bd"
+            + "61f6f6c0a169411ab1f57a7f20dde269"
+            + "b7ee001a821a00ee102ab8eec00a08bf"
+            + "012102ee101ab8eec22a08bfb0ee410a"
+            + "94ed081a82ee000a30ee410a9fed292a"
+            + "20ee020a30ee010a84ed080ac4e90600"
+            + "00ee100ab1f1ff3fd8bfc4e906009fed"
+            + "221ab8eec00a94ed082ab7ee003a20ee"
+            + "010a94ed051a30ee411a");
+    private static final Edit[] TIMER_EDITS = {
+        new Edit(0x24, hex("00ee100aa2692146c4e9060060df24e0")),
+        new Edit(0x96, hex("01ee100a")),
+    };
+
     private GamePatches() {}
 
     /** Bytes written at an offset into a function. */
@@ -65,12 +92,16 @@ final class GamePatches {
 
     /** Applies the fixes to the imported game's libraries; one that does not apply is logged. */
     static void apply(File libDir) {
+        apply(libDir, "custom skin picker", SKIN_FUNCTION, SKIN_ORIGINAL, SKIN_EDITS);
+        apply(libDir, "frame time", TIMER_FUNCTION, TIMER_ORIGINAL, TIMER_EDITS);
+    }
+
+    private static void apply(File libDir, String what, String function, byte[] original, Edit[] edits) {
         File library = new File(libDir, LIBRARY);
         try {
-            String result = patch(library, SKIN_FUNCTION, SKIN_ORIGINAL, SKIN_EDITS);
-            Log.i(TAG, "custom skin picker: " + result);
+            Log.i(TAG, what + ": " + patch(library, function, original, edits));
         } catch (IOException | RuntimeException e) {
-            Log.w(TAG, "custom skin picker: cannot patch " + library, e);
+            Log.w(TAG, what + ": cannot patch " + library, e);
         }
     }
 

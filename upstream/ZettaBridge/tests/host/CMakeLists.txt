@@ -4,6 +4,7 @@ set(ZB_HOST_TESTS
     configuration_test
     elf_fixups_test
     elf_symbols_test
+    frame_clock_test
     guest_memory_test
     hang_watchdog_test
     host_looper_test

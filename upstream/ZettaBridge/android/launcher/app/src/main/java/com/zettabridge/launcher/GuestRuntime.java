@@ -270,6 +270,9 @@ final class GuestRuntime {
         }
         activity.setTitle(title);
         activity.setTaskDescription(new ActivityManager.TaskDescription(p.label, p.icon()));
+        if (p.record != null && p.record.isTranslated()) {
+            DisplayRate.follow(activity);
+        }
     }
 
     void onActivityDestroyed(Activity activity) {

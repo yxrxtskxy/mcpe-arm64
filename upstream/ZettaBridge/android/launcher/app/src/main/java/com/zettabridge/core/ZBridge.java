@@ -129,4 +129,7 @@ public final class ZBridge {
      * runtime of this plugin is constructed, since it reads the variable only once.
      */
     public static native void setGlDiagnostics(boolean enabled);
+
+    /** The display's refresh rate in Hz, for the frame clock; 0 when unknown. Any thread, any time. */
+    public static native void setDisplayRefreshRate(float hz);
 }
