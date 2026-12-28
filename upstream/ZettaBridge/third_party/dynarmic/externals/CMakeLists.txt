@@ -27,6 +27,8 @@ endif()
 
 if (NOT TARGET Catch2::Catch2WithMain)
     if (DYNARMIC_TESTS)
+        # Its handlers for SIGSEGV would replace the translator's, which fastmem needs.
+        set(CATCH_CONFIG_NO_POSIX_SIGNALS ON)
         add_subdirectory(catch EXCLUDE_FROM_ALL)
     endif()
 endif()

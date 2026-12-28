@@ -191,7 +191,9 @@ struct UserConfig {
 
     /// Determines if we should use the above fastmem_pointer for exclusive reads and
     /// writes. On x64, dynarmic currently relies on x64 cmpxchg semantics which may not
-    /// provide fully accurate emulation.
+    /// provide fully accurate emulation. On arm64, an exclusive write succeeds if memory
+    /// still holds the value the exclusive read returned, as with a compare-and-swap, and
+    /// global_monitor is not used.
     bool fastmem_exclusive_access = false;
     /// Determines if exclusive access instructions that pagefault should cause
     /// recompilation of that block with fastmem disabled. Recompiled code will use memory

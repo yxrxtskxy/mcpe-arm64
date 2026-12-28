@@ -155,6 +155,40 @@ static void* EmitExclusiveWriteCallTrampoline(oaknut::CodeGenerator& code, const
     return target;
 }
 
+// For EmitConfig::fastmem_exclusive_access. In: Xscratch0 = address, Xscratch1 = value to write.
+// The value memory must still hold is in the jit state. Out: Wscratch0 = 0 on success, else 1.
+template<auto mfp, typename T>
+static void* EmitWrappedExclusiveWriteCallTrampoline(oaknut::CodeGenerator& code, T* this_) {
+    using namespace oaknut::util;
+
+    const auto info = Devirtualize<mfp>(this_);
+
+    oaknut::Label l_addr, l_this;
+
+    constexpr u64 save_regs = ABI_CALLER_SAVE & ~ToRegList(Xscratch0);
+
+    void* target = code.xptr<void*>();
+    ABI_PushRegisters(code, save_regs, 0);
+    code.LDR(X0, l_this);
+    code.MOV(X1, Xscratch0);
+    code.MOV(X2, Xscratch1);
+    code.LDR(X3, Xstate, offsetof(A32JitState, exclusive_value));
+    code.LDR(Xscratch0, l_addr);
+    code.BLR(Xscratch0);
+    code.EOR(W0, W0, 1);
+    code.AND(Wscratch0, W0, 1);
+    ABI_PopRegisters(code, save_regs, 0);
+    code.RET();
+
+    code.align(8);
+    code.l(l_this);
+    code.dx(info.this_ptr);
+    code.l(l_addr);
+    code.dx(info.fn_ptr);
+
+    return target;
+}
+
 A32AddressSpace::A32AddressSpace(const A32::UserConfig& conf)
         : AddressSpace(conf.code_cache_size)
         , conf(conf) {
@@ -224,6 +258,10 @@ void A32AddressSpace::EmitPrelude() {
     prelude_info.exclusive_write_memory_16 = EmitExclusiveWriteCallTrampoline<&A32::UserCallbacks::MemoryWriteExclusive16, u16>(code, conf);
     prelude_info.exclusive_write_memory_32 = EmitExclusiveWriteCallTrampoline<&A32::UserCallbacks::MemoryWriteExclusive32, u32>(code, conf);
     prelude_info.exclusive_write_memory_64 = EmitExclusiveWriteCallTrampoline<&A32::UserCallbacks::MemoryWriteExclusive64, u64>(code, conf);
+    prelude_info.wrapped_exclusive_write_memory_8 = EmitWrappedExclusiveWriteCallTrampoline<&A32::UserCallbacks::MemoryWriteExclusive8>(code, conf.callbacks);
+    prelude_info.wrapped_exclusive_write_memory_16 = EmitWrappedExclusiveWriteCallTrampoline<&A32::UserCallbacks::MemoryWriteExclusive16>(code, conf.callbacks);
+    prelude_info.wrapped_exclusive_write_memory_32 = EmitWrappedExclusiveWriteCallTrampoline<&A32::UserCallbacks::MemoryWriteExclusive32>(code, conf.callbacks);
+    prelude_info.wrapped_exclusive_write_memory_64 = EmitWrappedExclusiveWriteCallTrampoline<&A32::UserCallbacks::MemoryWriteExclusive64>(code, conf.callbacks);
     prelude_info.call_svc = EmitCallTrampoline<&A32::UserCallbacks::CallSVC>(code, conf.callbacks);
     prelude_info.exception_raised = EmitCallTrampoline<&A32::UserCallbacks::ExceptionRaised>(code, conf.callbacks);
     prelude_info.isb_raised = EmitCallTrampoline<&A32::UserCallbacks::InstructionSynchronizationBarrierRaised>(code, conf.callbacks);
@@ -427,6 +465,9 @@ EmitConfig A32AddressSpace::GetEmitConfig() {
         .fastmem_address_space_bits = 32,
         .silently_mirror_fastmem = true,
 
+        .fastmem_exclusive_access = conf.fastmem_pointer && conf.fastmem_exclusive_access,
+        .recompile_on_exclusive_fastmem_failure = conf.recompile_on_exclusive_fastmem_failure,
+
         .wall_clock_cntpct = conf.wall_clock_cntpct,
         .enable_cycle_counting = conf.enable_cycle_counting,
 
@@ -441,6 +482,8 @@ EmitConfig A32AddressSpace::GetEmitConfig() {
         .state_nzcv_offset = offsetof(A32JitState, cpsr_nzcv),
         .state_fpsr_offset = offsetof(A32JitState, fpsr),
         .state_exclusive_state_offset = offsetof(A32JitState, exclusive_state),
+        .state_exclusive_address_offset = offsetof(A32JitState, exclusive_address),
+        .state_exclusive_value_offset = offsetof(A32JitState, exclusive_value),
 
         .coprocessors = conf.coprocessors,
 

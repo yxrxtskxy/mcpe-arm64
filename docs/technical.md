@@ -183,8 +183,8 @@ In `upstream/ZettaBridge/third_party/dynarmic`, on top of ZettaBridge's own two 
     reservations alone, and their own compare-and-swap fails instead.
   - The one difference from real hardware: a change that writes the read value back goes
     unnoticed, as with any compare-and-swap.
-  - The default stays as it was. It cannot be combined with `fastmem_exclusive_access`, whose
-    inline x86_64 code takes the lock.
+  - The default stays as it was. On x86_64 it cannot be combined with `fastmem_exclusive_access`,
+    whose inline code takes the lock.
 - **Compact block bookkeeping (arm64).** Every translated block used to keep its
   `EmittedBlockInfo`, stored by value in a hash map, with two hash maps of its own: one for
   relinking, one for fastmem faults. Each target also got a hash set of the blocks linking to it,
@@ -202,6 +202,22 @@ In `upstream/ZettaBridge/third_party/dynarmic`, on top of ZettaBridge's own two 
 - **`Jit::ReleaseCache()`.** It clears the code cache at once, outside `Run`, and gives the
   memory back: the code pages through `madvise(MADV_DONTNEED)`, the fast-dispatch table and the
   bookkeeping.
+- **Cheaper translated code (arm64).** Not yet measured on a phone; numbers under Status.
+  - *Atomics inline.* `fastmem_exclusive_access` now works on arm64, and ZettaBridge turns it on
+    there. Each `LDREX` and `STREX` used to save the registers and call into C++; the game has
+    about 141,000 of each. `LDREX` is now a plain load that remembers its address and value, and
+    `STREX` a host `LDAXR`/`STXR` pair that stores only if memory still holds that value, the same
+    rule as the value-checked monitor. An access that faults or is misaligned still goes to the
+    callbacks.
+  - *Their ordering.* Bionic's locks are Thumb `LDAEX`/`STREX` and `LDREX`/`STLEX` with no barrier,
+    so two things the old path's sequentially consistent compare-and-swap had covered now matter:
+    - Thumb `LDAEX*` and `STLEX*` were translated as plain `LDREX*` and `STREX*`. They now carry
+      acquire and release, as the ARM forms did.
+    - The host load inside `STREX` is an acquire. Another thread can take and release the lock
+      after the guest's load and leave the same value behind.
+    - Without them the game aborted seconds after starting, with `Scudo ERROR: invalid chunk state`.
+      With only one of them, a lock and allocator stress test on the phone still fails.
+      `qemu-aarch64` on a PC shows neither: the PC's own memory ordering hides it.
 
 ## Building (Windows + WSL)
 

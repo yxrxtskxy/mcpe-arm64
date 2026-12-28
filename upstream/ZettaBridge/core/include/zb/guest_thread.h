@@ -93,6 +93,9 @@ public:
     void set_cpsr(std::uint32_t value);
     std::uint32_t fpscr() const;
     void set_fpscr(std::uint32_t value);
+    // Forgets what the last exclusive load marked, as the kernel does on its way back to user code:
+    // a strex after a signal handler must not pair with an ldrex from before or inside it.
+    void clear_exclusive();
     std::uint32_t tls() const { return tpidruro_; }
     void set_tls(std::uint32_t value) { tpidruro_ = value; }
     std::size_t processor_id() const { return processor_id_; }

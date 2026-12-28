@@ -307,6 +307,7 @@ bool Process::deliver_signal(GuestThread& thread, const g::siginfo32& info, bool
     regs[14] = (act.flags & kSaRestorer) ? act.restorer : 0;
     regs[15] = act.handler & ~1u;
     thread.set_cpsr((thread.cpsr() & ~(kCpsrThumb | kCpsrItMask | kCpsrEndian)) | ((act.handler & 1) ? kCpsrThumb : 0));
+    thread.clear_exclusive();
     return true;
 }
 
@@ -320,6 +321,7 @@ bool Process::sigreturn(GuestThread& thread, bool rt) {
 
     for (int i = 0; i < 16; ++i) regs[i] = uc.uc_mcontext.regs[i];
     thread.set_cpsr((uc.uc_mcontext.cpsr & kCpsrUserRestorable) | kCpsrUserMode);
+    thread.clear_exclusive();
     thread.sigmask = uc.uc_sigmask & ~kUnblockable;
     if (uc.uc_regspace[0] == kVfpFrameMagic) {
         std::memcpy(thread.ext_regs().data(), &uc.uc_regspace[1], kVfpWords * sizeof(std::uint32_t));

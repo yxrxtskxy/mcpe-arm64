@@ -23,13 +23,17 @@ struct A32JitState {
     u32 fpsr = 0;
     u32 fpsr_nzcv = 0;
 
+    // The address and value are what the last exclusive read marked, when the global monitor is not
+    // used: see EmitConfig::fastmem_exclusive_access. Near the start, within reach of LDP and STP.
+    u32 exclusive_state = 0;
+    u32 exclusive_address = 0;
+    u64 exclusive_value = 0;
+
     std::array<u32, 16> regs{};
 
     u32 upper_location_descriptor;
 
     alignas(16) std::array<u32, 64> ext_regs{};
-
-    u32 exclusive_state = 0;
 
     u32 Cpsr() const;
     void SetCpsr(u32 cpsr);

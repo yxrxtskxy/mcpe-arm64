@@ -32,8 +32,9 @@ public:
     ///                        reservations alone: their own compare-and-swap
     ///                        fails instead. Only a change that writes the read
     ///                        value back goes unnoticed, as with any
-    ///                        compare-and-swap. Not for fastmem_exclusive_access,
-    ///                        whose inline code takes the lock.
+    ///                        compare-and-swap. Not for fastmem_exclusive_access
+    ///                        on x64, whose inline code takes the lock. On arm64
+    ///                        that option does not use the monitor at all.
     explicit ExclusiveMonitor(size_t processor_count, bool value_checked = false);
 
     size_t GetProcessorCount() const;

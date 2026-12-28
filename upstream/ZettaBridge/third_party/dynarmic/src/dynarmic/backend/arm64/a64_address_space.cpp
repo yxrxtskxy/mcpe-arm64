@@ -569,6 +569,9 @@ EmitConfig A64AddressSpace::GetEmitConfig() {
         .fastmem_address_space_bits = conf.fastmem_address_space_bits,
         .silently_mirror_fastmem = conf.silently_mirror_fastmem,
 
+        .fastmem_exclusive_access = false,  // Not implemented
+        .recompile_on_exclusive_fastmem_failure = false,
+
         .wall_clock_cntpct = conf.wall_clock_cntpct,
         .enable_cycle_counting = conf.enable_cycle_counting,
 
@@ -583,6 +586,8 @@ EmitConfig A64AddressSpace::GetEmitConfig() {
         .state_nzcv_offset = offsetof(A64JitState, cpsr_nzcv),
         .state_fpsr_offset = offsetof(A64JitState, fpsr),
         .state_exclusive_state_offset = offsetof(A64JitState, exclusive_state),
+        .state_exclusive_address_offset = 0,
+        .state_exclusive_value_offset = 0,
 
         .coprocessors{},
 

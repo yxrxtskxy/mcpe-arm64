@@ -33,6 +33,11 @@ if ("A64" IN_LIST DYNARMIC_FRONTENDS)
     )
 endif()
 
+if ("A32" IN_LIST DYNARMIC_FRONTENDS AND CMAKE_SYSTEM_NAME MATCHES "Linux|Android")
+    # Uses memfd_create.
+    target_sources(dynarmic_tests PRIVATE A32/test_exclusive_access.cpp)
+endif()
+
 if (DYNARMIC_TESTS_USE_UNICORN)
     target_link_libraries(dynarmic_tests PRIVATE Unicorn::Unicorn)
 

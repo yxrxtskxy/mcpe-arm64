@@ -73,6 +73,10 @@ enum class LinkTarget {
     ExclusiveWriteMemory32,
     ExclusiveWriteMemory64,
     ExclusiveWriteMemory128,
+    WrappedExclusiveWriteMemory8,
+    WrappedExclusiveWriteMemory16,
+    WrappedExclusiveWriteMemory32,
+    WrappedExclusiveWriteMemory64,
     CallSVC,
     ExceptionRaised,
     InstructionSynchronizationBarrierRaised,
@@ -137,6 +141,12 @@ struct EmitConfig {
     size_t fastmem_address_space_bits;
     bool silently_mirror_fastmem;
 
+    // Exclusive accesses are made inline and do not use the global monitor. An exclusive read keeps
+    // its address and the value it read in the jit state; the exclusive write then succeeds if
+    // memory still holds that value. Requires fastmem_pointer.
+    bool fastmem_exclusive_access;
+    bool recompile_on_exclusive_fastmem_failure;
+
     // Timing
     bool wall_clock_cntpct;
     bool enable_cycle_counting;
@@ -155,6 +165,8 @@ struct EmitConfig {
     size_t state_nzcv_offset;
     size_t state_fpsr_offset;
     size_t state_exclusive_state_offset;
+    size_t state_exclusive_address_offset;  // Only for fastmem_exclusive_access
+    size_t state_exclusive_value_offset;    // Only for fastmem_exclusive_access
 
     // A32 specific
     std::array<std::shared_ptr<A32::Coprocessor>, 16> coprocessors{};

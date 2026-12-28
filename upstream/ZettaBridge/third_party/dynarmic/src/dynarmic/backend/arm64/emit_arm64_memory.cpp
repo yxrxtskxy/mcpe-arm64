@@ -128,6 +128,20 @@ LinkTarget ExclusiveWriteMemoryLinkTarget(size_t bitsize) {
     UNREACHABLE();
 }
 
+LinkTarget WrappedExclusiveWriteMemoryLinkTarget(size_t bitsize) {
+    switch (bitsize) {
+    case 8:
+        return LinkTarget::WrappedExclusiveWriteMemory8;
+    case 16:
+        return LinkTarget::WrappedExclusiveWriteMemory16;
+    case 32:
+        return LinkTarget::WrappedExclusiveWriteMemory32;
+    case 64:
+        return LinkTarget::WrappedExclusiveWriteMemory64;
+    }
+    UNREACHABLE();
+}
+
 template<size_t bitsize>
 void CallbackOnlyEmitReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
@@ -625,6 +639,188 @@ void FastmemEmitWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::I
     code.l(*end);
 }
 
+// Exclusive accesses for EmitConfig::fastmem_exclusive_access.
+//
+// The guest's exclusive pair cannot become a host one: what is between the two would have to stay
+// within what the host allows between LDXR and STXR, across blocks and calls. So the read is a plain
+// load that remembers its address and value, and the write is a host pair that stores only if memory
+// still holds the value read.
+//
+// An access that has faulted before gets no marker and goes to the callbacks, but it uses the same
+// remembered address and value: one half of a pair can fault without the other.
+
+template<size_t bitsize>
+void InlineEmitExclusiveReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    ASSERT(ShouldExt32(ctx));
+
+    const auto marker = ShouldFastmem(ctx, inst);
+
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    auto Xaddr = ctx.reg_alloc.ReadX(args[1]);
+    auto Rvalue = ctx.reg_alloc.WriteReg<std::max<std::size_t>(bitsize, 32)>(inst);
+    const bool ordered = IsOrdered(args[2].GetImmediateAccType());
+    ctx.fpsr.Spill();
+    ctx.reg_alloc.SpillFlags();
+    RegAlloc::Realize(Xaddr, Rvalue);
+
+    SharedLabel fallback = GenSharedLabel(), end = GenSharedLabel();
+
+    const auto emit_callback = [&code, &ctx, inst, Xaddr = *Xaddr, Rvalue = *Rvalue, ordered, end] {
+        code.MOV(Xscratch0, Xaddr);
+        EmitRelocation(code, ctx, WrappedReadMemoryLinkTarget(bitsize));
+        if (ordered) {
+            code.DMB(oaknut::BarrierOp::ISH);
+        }
+        // A callback leaves whatever it likes above a narrow result, and all of the register is
+        // remembered and compared.
+        if constexpr (bitsize == 8) {
+            code.UXTB(Rvalue, Wscratch0);
+        } else if constexpr (bitsize == 16) {
+            code.UXTH(Rvalue, Wscratch0);
+        } else if constexpr (bitsize == 32) {
+            code.MOV(Rvalue, Wscratch0);
+        } else {
+            code.MOV(Rvalue, Xscratch0);
+        }
+        ctx.conf.emit_check_memory_abort(code, ctx, inst, *end);
+    };
+
+    if (marker) {
+        if (ordered && bitsize > 8) {
+            // Load-acquire faults on a misaligned address where the plain load does not.
+            code.TST(Xaddr, bitsize / 8 - 1);
+            code.B(NE, *fallback);
+        }
+        const auto fastmem_location = EmitMemoryLdr<bitsize>(code, Rvalue->index(), Xfastmem, Xaddr, ordered, true);
+
+        ctx.deferred_emits.emplace_back([&code, &ctx, marker = *marker, emit_callback, fallback, end, fastmem_location] {
+            ctx.ebi.fastmem_patch_info.emplace(
+                fastmem_location - ctx.ebi.entry_point,
+                FastmemPatchInfo{
+                    .marker = marker,
+                    .fc = FakeCall{
+                        .call_pc = mcl::bit_cast<u64>(code.xptr<void*>()),
+                    },
+                    .recompile = ctx.conf.recompile_on_exclusive_fastmem_failure,
+                });
+
+            code.l(*fallback);
+            emit_callback();
+            code.B(*end);
+        });
+    } else {
+        emit_callback();
+    }
+
+    code.l(*end);
+    ASSERT(ctx.conf.state_exclusive_address_offset == ctx.conf.state_exclusive_state_offset + sizeof(u32));
+    code.MOV(Wscratch0, 1);
+    code.STP(Wscratch0, Xaddr->toW(), Xstate, ctx.conf.state_exclusive_state_offset);
+    code.STR(Rvalue->toX(), Xstate, ctx.conf.state_exclusive_value_offset);
+}
+
+template<size_t bitsize>
+void InlineEmitExclusiveWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    ASSERT(ShouldExt32(ctx));
+
+    const auto marker = ShouldFastmem(ctx, inst);
+
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    auto Xaddr = ctx.reg_alloc.ReadX(args[1]);
+    auto Rvalue = ctx.reg_alloc.ReadReg<std::max<std::size_t>(bitsize, 32)>(args[2]);
+    // Also the host store's status, which must not be its value or its address.
+    auto Wresult = ctx.reg_alloc.WriteW(inst);
+    const bool ordered = IsOrdered(args[3].GetImmediateAccType());
+    ctx.fpsr.Spill();
+    ctx.reg_alloc.SpillFlags();
+    RegAlloc::Realize(Xaddr, Rvalue, Wresult);
+
+    SharedLabel fallback = GenSharedLabel(), end = GenSharedLabel();
+
+    const auto emit_callback = [&code, &ctx, inst, Xaddr = *Xaddr, Rvalue = *Rvalue, Wresult = *Wresult, ordered, end] {
+        code.MOV(Xscratch0, Xaddr);
+        code.MOV(Xscratch1, Rvalue.toX());
+        if (ordered) {
+            code.DMB(oaknut::BarrierOp::ISH);
+        }
+        EmitRelocation(code, ctx, WrappedExclusiveWriteMemoryLinkTarget(bitsize));
+        if (ordered) {
+            code.DMB(oaknut::BarrierOp::ISH);
+        }
+        code.MOV(Wresult, Wscratch0);
+        ctx.conf.emit_check_memory_abort(code, ctx, inst, *end);
+    };
+
+    // Not the address and state an exclusive read left: fail without touching memory.
+    ASSERT(ctx.conf.state_exclusive_address_offset == ctx.conf.state_exclusive_state_offset + sizeof(u32));
+    code.LDP(Wscratch0, Wscratch1, Xstate, ctx.conf.state_exclusive_state_offset);
+    code.MOV(Wresult, 1);
+    code.CBZ(Wscratch0, *end);
+    code.STR(WZR, Xstate, ctx.conf.state_exclusive_state_offset);
+    code.CMP(Wscratch1, Xaddr->toW());
+    code.B(NE, *end);
+
+    if (marker) {
+        if constexpr (bitsize > 8) {
+            // The host pair faults on a misaligned address, with a signal that is not ours to handle.
+            code.TST(Xaddr, bitsize / 8 - 1);
+            code.B(NE, *fallback);
+        }
+
+        code.LDR(Xscratch1, Xstate, ctx.conf.state_exclusive_value_offset);
+        code.ADD(Xscratch0, Xfastmem, Xaddr->toW(), oaknut::AddSubExt::UXTW);
+
+        // An acquire, whatever the guest's pair was: this load, not the guest's, is the one the store is
+        // atomic with. Another thread may have taken and released the lock between the two, and what
+        // it wrote must be seen by what follows the store.
+        const auto load_location = code.xptr<CodePtr>();
+        if constexpr (bitsize == 8) {
+            code.LDAXRB(Wscratch2, Xscratch0);
+        } else if constexpr (bitsize == 16) {
+            code.LDAXRH(Wscratch2, Xscratch0);
+        } else if constexpr (bitsize == 32) {
+            code.LDAXR(Wscratch2, Xscratch0);
+        } else {
+            code.LDAXR(Xscratch2, Xscratch0);
+        }
+        code.CMP(Xscratch2, Xscratch1);
+        code.B(NE, *end);
+
+        // A store that fails for want of the host's reservation fails for the guest too, as on
+        // hardware: its loop is around the pair.
+        const auto store_location = code.xptr<CodePtr>();
+        if constexpr (bitsize == 8) {
+            ordered ? code.STLXRB(Wresult, Rvalue, Xscratch0) : code.STXRB(Wresult, Rvalue, Xscratch0);
+        } else if constexpr (bitsize == 16) {
+            ordered ? code.STLXRH(Wresult, Rvalue, Xscratch0) : code.STXRH(Wresult, Rvalue, Xscratch0);
+        } else {
+            ordered ? code.STLXR(Wresult, Rvalue, Xscratch0) : code.STXR(Wresult, Rvalue, Xscratch0);
+        }
+
+        ctx.deferred_emits.emplace_back([&code, &ctx, marker = *marker, emit_callback, fallback, end, load_location, store_location] {
+            for (const CodePtr fastmem_location : {load_location, store_location}) {
+                ctx.ebi.fastmem_patch_info.emplace(
+                    fastmem_location - ctx.ebi.entry_point,
+                    FastmemPatchInfo{
+                        .marker = marker,
+                        .fc = FakeCall{
+                            .call_pc = mcl::bit_cast<u64>(code.xptr<void*>()),
+                        },
+                        .recompile = ctx.conf.recompile_on_exclusive_fastmem_failure,
+                    });
+            }
+
+            code.l(*fallback);
+            emit_callback();
+            code.B(*end);
+        });
+    } else {
+        emit_callback();
+    }
+
+    code.l(*end);
+}
+
 }  // namespace
 
 template<size_t bitsize>
@@ -640,6 +836,12 @@ void EmitReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* ins
 
 template<size_t bitsize>
 void EmitExclusiveReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    if constexpr (bitsize != 128) {
+        if (ctx.conf.fastmem_exclusive_access) {
+            InlineEmitExclusiveReadMemory<bitsize>(code, ctx, inst);
+            return;
+        }
+    }
     CallbackOnlyEmitExclusiveReadMemory<bitsize>(code, ctx, inst);
 }
 
@@ -656,6 +858,12 @@ void EmitWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* in
 
 template<size_t bitsize>
 void EmitExclusiveWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    if constexpr (bitsize != 128) {
+        if (ctx.conf.fastmem_exclusive_access) {
+            InlineEmitExclusiveWriteMemory<bitsize>(code, ctx, inst);
+            return;
+        }
+    }
     CallbackOnlyEmitExclusiveWriteMemory<bitsize>(code, ctx, inst);
 }
 

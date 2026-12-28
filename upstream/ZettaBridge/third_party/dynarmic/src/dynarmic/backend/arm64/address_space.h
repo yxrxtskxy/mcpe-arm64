@@ -176,6 +176,10 @@ protected:
         void* exclusive_write_memory_32;
         void* exclusive_write_memory_64;
         void* exclusive_write_memory_128;
+        void* wrapped_exclusive_write_memory_8;
+        void* wrapped_exclusive_write_memory_16;
+        void* wrapped_exclusive_write_memory_32;
+        void* wrapped_exclusive_write_memory_64;
 
         void* call_svc;
         void* exception_raised;

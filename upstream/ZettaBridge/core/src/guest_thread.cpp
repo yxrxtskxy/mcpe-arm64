@@ -94,6 +94,11 @@ GuestThread::GuestThread(GuestMemory& mem, Dynarmic::ExclusiveMonitor* monitor, 
     cfg.processor_id = processor_id;
     cfg.arch_version = Dynarmic::A32::ArchVersion::v8;
     cfg.fastmem_pointer = static_cast<std::uintptr_t>(reinterpret_cast<std::uintptr_t>(mem.base()));
+#if defined(__aarch64__)
+    // Atomics without leaving translated code. Not on x86_64, whose version needs the monitor's
+    // lock, which a value-checked monitor does not take.
+    cfg.fastmem_exclusive_access = true;
+#endif
     cfg.coprocessors[15] = cp15_;
     // An empty slot makes Dynarmic assert at JIT time on any access to that coprocessor, which
     // kills the whole process; these log the access once and treat it as a no-op instead.
@@ -131,6 +136,10 @@ std::uint32_t GuestThread::fpscr() const {
 
 void GuestThread::set_fpscr(std::uint32_t value) {
     jit_->SetFpscr(value);
+}
+
+void GuestThread::clear_exclusive() {
+    jit_->ClearExclusiveState();
 }
 
 void GuestThread::set_cpsr(std::uint32_t value) {
@@ -376,7 +385,8 @@ void GuestThread::MemoryWrite64(std::uint32_t vaddr, std::uint64_t value) {
     if (check_access(vaddr, 8, kPageWrite, true)) store(mem_.base() + vaddr, value);
 }
 
-// The ExclusiveMonitor serializes these calls against each other; compare_exchange keeps them
+// On arm64 only for exclusive accesses that fault or are misaligned: the rest are made inline (see
+// the constructor). They store only if memory still holds the value read; compare_exchange keeps them
 // atomic against plain stores too.
 bool GuestThread::MemoryWriteExclusive8(std::uint32_t vaddr, std::uint8_t value, std::uint8_t expected) {
     return check_access(vaddr, 1, kPageRead | kPageWrite, true) && compare_exchange(mem_.base() + vaddr, value, expected);
