@@ -231,6 +231,13 @@ In `upstream/ZettaBridge/third_party/dynarmic`, on top of ZettaBridge's own two 
   - With precise faults on, the check after each memory access read the 32-bit halt flag with a
     64-bit acquire. That faults on CPUs before ARMv8.4 when the flag is not 8-byte aligned; it is
     now a 32-bit load.
+- **Cheaper translation (arm64).** Blocks translated while playing are what stutters in new terrain.
+  - Creating a thread's translator flushed the caches for its whole 120 MiB code area, still empty.
+    Now only the few KB just written are flushed.
+  - Linking a block to its neighbours flushes the patched instructions, not the whole blocks. No
+    flush is done where the CPU says it needs none (`CTR_EL0.IDC`/`DIC`).
+  - The emitter's configuration is built once, not for every block, the IR's memory comes in
+    smaller pieces, and Dynarmic's self-check of its IR runs only in debug builds.
 
 ## Building (Windows + WSL)
 
@@ -366,3 +373,19 @@ noncommercial use only, and no competing product. Its licence text is in
 Dynarmic is 0BSD. The AOSP runtime libraries are
 Apache-2.0. Minecraft is Mojang's: build this only from a copy of the game you own, and do not
 distribute the resulting APK.
+- **Cheaper translated code and translation: checked under emulation only, not yet on a phone.**
+  Built for arm64 Linux and run with `qemu-aarch64`, old and new translator side by side:
+
+  | | Before | After |
+  |---|---|---|
+  | Float loop with loads and stores | 88–92 ns | 16–21 ns |
+  | `shared_ptr` copy and release (two atomics) | 136–140 ns | 19–23 ns |
+  | Compares and branches | 14–15 ns | 11–12 ns |
+  | Calls and returns | 28 ns | 28–30 ns |
+  | Translating 12,000 blocks of the game's code | 211 µs a block | 162 µs a block |
+  | Creating a thread's translator | 175 ms | 3 ms |
+
+  Emulation prices instructions differently from a real CPU, so these show what got cheaper, not
+  by how much the frame rate rises. Both translators gave the same result for 4,800 random
+  programs. Dynarmic's tests pass, and so do ZettaBridge's host tests that need no sysroot, apart
+  from `input_queue_test`, which fails there without these changes too.

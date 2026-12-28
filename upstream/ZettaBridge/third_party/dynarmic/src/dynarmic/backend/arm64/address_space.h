@@ -103,6 +103,7 @@ protected:
     FastDispatchEntry* fast_dispatch_table = nullptr;  // null without the optimization
 
     const size_t code_cache_size;
+    std::optional<EmitConfig> emit_config;
     oaknut::CodeBlock mem;
     oaknut::CodeGenerator code;
     TranslationCounters translation_counters;

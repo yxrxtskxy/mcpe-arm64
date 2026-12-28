@@ -178,7 +178,13 @@ EmittedBlockInfo AddressSpace::Emit(IR::Block block) {
 
     UnprotectCodeMemory();
 
-    EmittedBlockInfo block_info = EmitArm64(code, std::move(block), GetEmitConfig(), fastmem_manager);
+    // Built once: it never changes, and a copy takes a reference on every coprocessor, which all
+    // the threads' translators share.
+    if (!emit_config) {
+        emit_config.emplace(GetEmitConfig());
+    }
+
+    EmittedBlockInfo block_info = EmitArm64(code, std::move(block), *emit_config, fastmem_manager);
 
     ASSERT(block_entries.insert({block.Location(), block_info.entry_point}).second);
     ASSERT(block_infos.emplace(block_info.entry_point, MakeBlockInfo(block.Location(), block_info)).second);
@@ -415,6 +421,10 @@ void AddressSpace::RelinkForDescriptor(IR::LocationDescriptor target_descriptor,
     if (references == block_references.end()) {
         return;
     }
+
+    // Only the patched instructions need flushing, not the blocks they are in: a new block can have
+    // hundreds of blocks waiting to link to it.
+    std::vector<oaknut::CodeBlock::Range> patched;
     for (const CodePtr entry_point : references->second) {
         if (auto block_iter = block_infos.find(entry_point); block_iter != block_infos.end()) {
             const BlockInfo& block_info = block_iter->second;
@@ -424,10 +434,14 @@ void AddressSpace::RelinkForDescriptor(IR::LocationDescriptor target_descriptor,
                  relocation != block_info.block_relocations.end() && relocation->first == target_descriptor;
                  ++relocation) {
                 LinkBlockLink(entry_point, target_ptr, relocation->second);
+                const size_t patched_size = relocation->second.type == BlockRelocationType::Branch ? sizeof(u32) : 2 * sizeof(u32);
+                patched.push_back({reinterpret_cast<u32*>(entry_point + relocation->second.code_offset), patched_size});
             }
-
-            mem.invalidate(reinterpret_cast<u32*>(entry_point), block_info.size);
         }
+    }
+
+    if (!patched.empty()) {
+        mem.invalidate(patched.data(), patched.size());
     }
 }
 

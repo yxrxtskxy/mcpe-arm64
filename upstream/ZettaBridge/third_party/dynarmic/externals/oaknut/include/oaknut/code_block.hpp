@@ -90,10 +90,24 @@ public:
 
     void invalidate(std::uint32_t* mem, std::size_t size)
     {
+        const Range range{mem, size};
+        invalidate(&range, 1);
+    }
+
+    struct Range {
+        std::uint32_t* mem;
+        std::size_t size;
+    };
+
+    // Any number of ranges for the price of one set of barriers.
+    void invalidate(const Range* ranges, std::size_t count)
+    {
 #if defined(__APPLE__)
-        sys_icache_invalidate(mem, size);
+        for (std::size_t i = 0; i < count; ++i)
+            sys_icache_invalidate(ranges[i].mem, ranges[i].size);
 #elif defined(_WIN32)
-        FlushInstructionCache(GetCurrentProcess(), mem, size);
+        for (std::size_t i = 0; i < count; ++i)
+            FlushInstructionCache(GetCurrentProcess(), ranges[i].mem, ranges[i].size);
 #else
         static std::size_t icache_line_size = 0x10000, dcache_line_size = 0x10000;
 
@@ -104,24 +118,33 @@ public:
         const std::size_t isize = icache_line_size = std::min<std::size_t>(icache_line_size, 4 << ((ctr >> 0) & 0xf));
         const std::size_t dsize = dcache_line_size = std::min<std::size_t>(dcache_line_size, 4 << ((ctr >> 16) & 0xf));
 
-        const std::uintptr_t end = (std::uintptr_t)mem + size;
+        // CTR_EL0.IDC and .DIC: the CPU needs no data cache clean, or no instruction cache
+        // invalidate, for new code to be seen. Compiler runtimes skip them the same way.
+        const bool clean_data = ((ctr >> 28) & 1) == 0;
+        const bool invalidate_instructions = ((ctr >> 29) & 1) == 0;
 
-        for (std::uintptr_t addr = ((std::uintptr_t)mem) & ~(dsize - 1); addr < end; addr += dsize) {
-            __asm__ volatile("dc cvau, %0"
-                             :
-                             : "r"(addr)
-                             : "memory");
+        for (std::size_t i = 0; clean_data && i < count; ++i) {
+            const std::uintptr_t end = (std::uintptr_t)ranges[i].mem + ranges[i].size;
+            for (std::uintptr_t addr = ((std::uintptr_t)ranges[i].mem) & ~(dsize - 1); addr < end; addr += dsize) {
+                __asm__ volatile("dc cvau, %0"
+                                 :
+                                 : "r"(addr)
+                                 : "memory");
+            }
         }
         __asm__ volatile("dsb ish\n"
                          :
                          :
                          : "memory");
 
-        for (std::uintptr_t addr = ((std::uintptr_t)mem) & ~(isize - 1); addr < end; addr += isize) {
-            __asm__ volatile("ic ivau, %0"
-                             :
-                             : "r"(addr)
-                             : "memory");
+        for (std::size_t i = 0; invalidate_instructions && i < count; ++i) {
+            const std::uintptr_t end = (std::uintptr_t)ranges[i].mem + ranges[i].size;
+            for (std::uintptr_t addr = ((std::uintptr_t)ranges[i].mem) & ~(isize - 1); addr < end; addr += isize) {
+                __asm__ volatile("ic ivau, %0"
+                                 :
+                                 : "r"(addr)
+                                 : "memory");
+            }
         }
         __asm__ volatile("dsb ish\nisb\n"
                          :

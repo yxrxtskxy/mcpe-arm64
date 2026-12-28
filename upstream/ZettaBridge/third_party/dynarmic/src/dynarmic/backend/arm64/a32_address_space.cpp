@@ -215,7 +215,10 @@ IR::Block A32AddressSpace::GenerateIR(IR::LocationDescriptor descriptor) const {
         Optimization::DeadCodeElimination(ir_block);
     }
     Optimization::IdentityRemovalPass(ir_block);
+#ifndef NDEBUG
+    // Checks the translator, not the guest code: it can only find something in a debug build.
     Optimization::VerificationPass(ir_block);
+#endif
 
     return ir_block;
 }
@@ -445,7 +448,9 @@ void A32AddressSpace::EmitPrelude() {
 
     prelude_info.end_of_prelude = code.offset();
 
-    mem.invalidate_all();
+    // The rest of the code cache holds nothing yet. Flushing all of it touched every page and every
+    // cache line of 120 MiB, for each thread that was created.
+    mem.invalidate(mem.ptr(), static_cast<size_t>(prelude_info.end_of_prelude));
     ProtectCodeMemory();
 }
 

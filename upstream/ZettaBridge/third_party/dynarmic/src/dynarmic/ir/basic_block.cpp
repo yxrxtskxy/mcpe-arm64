@@ -21,8 +21,12 @@
 
 namespace Dynarmic::IR {
 
+// Most blocks fit in one slab. A slab of thousands of instructions is past the size up to which
+// allocators keep memory at hand, so every translated block would map and unmap its own.
+constexpr size_t instructions_per_slab = 128;
+
 Block::Block(const LocationDescriptor& location)
-        : location{location}, end_location{location}, cond{Cond::AL}, instruction_alloc_pool{std::make_unique<Common::Pool>(sizeof(Inst), 4096)} {}
+        : location{location}, end_location{location}, cond{Cond::AL}, instruction_alloc_pool{std::make_unique<Common::Pool>(sizeof(Inst), instructions_per_slab)} {}
 
 Block::~Block() = default;
 
