@@ -40,6 +40,8 @@ final class LoadedPlugin {
     final Map<String, ProviderInfo> providerInfos = new HashMap<>();
     /** The parsed archive (version, meta-data). */
     PackageInfo info;
+    /** The plugin's services, run in-process. */
+    PluginServices hosted;
     /** Content providers started in-process (kept alive for the process lifetime). */
     final List<ContentProvider> providers = new ArrayList<>();
     Application application;
@@ -120,6 +122,8 @@ final class LoadedPlugin {
             }
         }
 
+        p.hosted = new PluginServices(p, host);
+        OldAppBehavior.apply(record.targetSdk);
         onParsed.accept(p);
 
         // Same order as ActivityThread.handleBindApplication: attach, content providers, onCreate.

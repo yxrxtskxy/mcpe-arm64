@@ -9,9 +9,14 @@ import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
- * Finds the MAIN/LAUNCHER activity of an APK that is not installed. PackageManager's archive
+ * Finds the MAIN/LAUNCHER activity, and the services' intent actions, of an APK that is not
+ * installed. PackageManager's archive
  * parsing drops intent filters, so the binary manifest is read through the public
  * AssetManager.openXmlResourceParser, trying each asset cookie until the package matches
  * (cookie 1 is usually framework-res, whose manifest must be skipped).
@@ -23,6 +28,15 @@ final class ManifestReader {
     private ManifestReader() {}
 
     static String findLauncherActivity(Resources res, String packageName) {
+        return read(res, packageName).launcher;
+    }
+
+    /** The intent actions each service declares, by its class name. */
+    static Map<String, List<String>> serviceActions(Resources res, String packageName) {
+        return read(res, packageName).serviceActions;
+    }
+
+    private static Result read(Resources res, String packageName) {
         AssetManager assets = res.getAssets();
         for (int cookie = 1; cookie <= MAX_COOKIES; cookie++) {
             XmlResourceParser parser;
@@ -33,24 +47,26 @@ final class ManifestReader {
             }
             try {
                 Result result = scan(parser, packageName);
-                if (result.matched) return result.launcher;
+                if (result.matched) return result;
             } catch (XmlPullParserException | IOException e) {
                 // not a readable manifest for this cookie
             } finally {
                 parser.close();
             }
         }
-        return null;
+        return new Result();
     }
 
     private static final class Result {
         boolean matched;
         String launcher;
+        final Map<String, List<String>> serviceActions = new HashMap<>();
     }
 
     private static Result scan(XmlResourceParser p, String packageName) throws XmlPullParserException, IOException {
         Result result = new Result();
         String component = null;
+        String service = null;
         boolean inFilter = false;
         boolean main = false;
         boolean launcher = false;
@@ -64,6 +80,11 @@ final class ManifestReader {
                     component = resolve(packageName, p.getAttributeValue(ANDROID_NS, "name"));
                 } else if (tag.equals("activity-alias")) {
                     component = resolve(packageName, p.getAttributeValue(ANDROID_NS, "targetActivity"));
+                } else if (tag.equals("service")) {
+                    service = resolve(packageName, p.getAttributeValue(ANDROID_NS, "name"));
+                } else if (service != null && tag.equals("action")) {
+                    result.serviceActions.computeIfAbsent(service, name -> new ArrayList<>())
+                            .add(p.getAttributeValue(ANDROID_NS, "name"));
                 } else if (tag.equals("intent-filter") && component != null) {
                     inFilter = true;
                     main = false;
@@ -77,12 +98,11 @@ final class ManifestReader {
                 String tag = p.getName();
                 if (tag.equals("intent-filter") && inFilter) {
                     inFilter = false;
-                    if (main && launcher) {
-                        result.launcher = component;
-                        return result;
-                    }
+                    if (main && launcher && result.launcher == null) result.launcher = component;
                 } else if (tag.equals("activity") || tag.equals("activity-alias")) {
                     component = null;
+                } else if (tag.equals("service")) {
+                    service = null;
                 }
             }
         }

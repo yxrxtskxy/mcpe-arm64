@@ -4,10 +4,16 @@ import dalvik.system.DexClassLoader;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 /** Child-first plugin dex loader with explicit launcher bridge and native-library routing. */
 final class PluginClassLoader extends DexClassLoader {
     private static final String BRIDGE_PREFIX = "com.zettabridge.core.";
+    /** Plugin classes a host may bring its own version of. Without one, the plugin's is used. */
+    private static final Set<String> REPLACEABLE = new HashSet<>(Arrays.asList(
+            "com.microsoft.onlineid.internal.Applications", "com.microsoft.onlineid.internal.Objects"));
 
     private final PluginRecord record;
     private final File proxyTemplate;
@@ -38,6 +44,12 @@ final class PluginClassLoader extends DexClassLoader {
             if (loaded == null) {
                 if (delegateToBridge(name)) {
                     loaded = bridgeLoader.loadClass(name);
+                } else if (REPLACEABLE.contains(name)) {
+                    try {
+                        loaded = bridgeLoader.loadClass(name);
+                    } catch (ClassNotFoundException notReplaced) {
+                        loaded = findClass(name);
+                    }
                 } else if (platformClass(name)) {
                     loaded = super.loadClass(name, false);
                 } else {

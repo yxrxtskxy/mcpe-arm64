@@ -43,6 +43,8 @@ To update, install the new APK over the old one. Your worlds are kept.
   when Android asks.
 - **Worlds and packs:** open a `.mcworld`, `.mcpack`, `.mcaddon` or `.mctemplate` file in your file
   manager, browser or chat and choose Minecraft PE.
+- **Xbox Live sign-in** doesn't work yet: the Microsoft login does, but Xbox Live then refuses a step
+  that this version of the game does the old way.
 - **Custom skins:** *Choose New Skin* opens the file picker. Pick a 64×32 or 64×64 PNG.
 - **Short freezes?** Run `adb shell setprop debug.zb.hitch 50` and restart the game. Play until it
   freezes, then run `adb logcat -d -s zbridge`. Each frame of 50 ms or more gets a `hitch:` line

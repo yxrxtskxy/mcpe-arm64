@@ -204,6 +204,49 @@
             android:process=":guest"
             android:taskAffinity="com.zettabridge.launcher.guest"
             android:theme="@android:style/Theme.Material.NoActionBar" />
+        <!-- Activities of the game's Microsoft account library that Android starts itself, from
+             PendingIntents the library makes: it can only start what this manifest names. Their
+             classes are in the game's APK (GuestRuntime.instantiateDeclaredActivity). -->
+        <activity
+            android:name="com.microsoft.onlineid.ui.AddAccountActivity"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode"
+            android:exported="false"
+            android:process=":guest"
+            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            tools:ignore="MissingClass" />
+        <activity
+            android:name="com.microsoft.onlineid.ui.SignOutActivity"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode"
+            android:exported="false"
+            android:process=":guest"
+            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            tools:ignore="MissingClass" />
+        <activity
+            android:name="com.microsoft.onlineid.internal.ui.AccountPickerActivity"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode"
+            android:exported="false"
+            android:process=":guest"
+            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            tools:ignore="MissingClass" />
+        <activity
+            android:name="com.microsoft.onlineid.internal.ui.InterruptResolutionActivity"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode"
+            android:exported="false"
+            android:process=":guest"
+            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            tools:ignore="MissingClass" />
+        <activity
+            android:name="com.microsoft.onlineid.internal.ui.WebFlowActivity"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode"
+            android:exported="false"
+            android:process=":guest"
+            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            tools:ignore="MissingClass" />
         <!-- Custom skins: the game's image pick opens the system file picker here, and the game
              reads a private copy of the chosen image through PickedImageProvider. -->
         <activity

@@ -316,6 +316,36 @@ final class PluginContext extends ContextWrapper {
         return new File[] {getObbDir()};
     }
 
+    // Services. The plugin's own run in this process (PluginServices); all others are the system's.
+
+    @Override
+    public boolean bindService(android.content.Intent service, android.content.ServiceConnection connection, int flags) {
+        return plugin.hosted.bind(service, connection, null) || super.bindService(service, connection, flags);
+    }
+
+    @Override
+    public boolean bindService(android.content.Intent service, int flags, java.util.concurrent.Executor executor,
+            android.content.ServiceConnection connection) {
+        return plugin.hosted.bind(service, connection, executor)
+                || super.bindService(service, flags, executor, connection);
+    }
+
+    @Override
+    public void unbindService(android.content.ServiceConnection connection) {
+        if (!plugin.hosted.unbind(connection)) super.unbindService(connection);
+    }
+
+    @Override
+    public android.content.ComponentName startService(android.content.Intent service) {
+        android.content.ComponentName started = plugin.hosted.start(service);
+        return started != null ? started : super.startService(service);
+    }
+
+    @Override
+    public boolean stopService(android.content.Intent service) {
+        return plugin.hosted.owns(service) || super.stopService(service);
+    }
+
     // Receivers. From targetSdk 34 a receiver for anything but protected system broadcasts must
     // say whether it is exported, and the check uses the host's targetSdk, not the plugin's. An
     // app built for an older SDK never says, and its receivers were exported; it gets the same

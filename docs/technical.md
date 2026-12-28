@@ -55,6 +55,20 @@ for too. `GamePatches.java` points the function at the runtime's frame clock (`f
 which advances by whole refreshes and follows real time slowly. `setprop debug.zb.frame_clock 0`
 gives the game its own arithmetic back at the next start.
 
+**Xbox Live sign-in.** Not complete yet, see Status. As far as it gets, it takes five things from the
+launcher:
+- *The game's own services* run in the `:guest` process (`PluginServices`). The Microsoft account
+  library binds to one, `MsaSsoService`, before it shows its page.
+- *Pending intents* without a mutability flag are allowed again (`OldAppBehavior`), as they are for
+  an app of the game's age. The library makes them that way.
+- *Activities that Android starts* from those intents are named in the app's manifest.
+- *The game's identity.* Microsoft is told which app asks: package name and signing certificate.
+  That is the game's, read from the bundled APK (`PluginIdentity`, and `Applications` in place of
+  the library's class). Microsoft refuses apps it does not know, so a game APK that is not signed by
+  Mojang (a modified or re-signed one) cannot sign in.
+- *Today's ticket type.* Microsoft calls the ticket for Xbox Live `urn:passport:delegationcompact`
+  now, and the library only takes `urn:passport:compact` (`Objects`, in place of the library's class).
+
 ## Layout
 
 | Path | What |
@@ -361,7 +375,13 @@ sh tools/wsl_build_host_x64.sh && sh tests/run_mcpe_dlopen.sh
     of the GPU.
 - First launch after each install or update spends a few seconds importing the bundled game; the
   game's data directory (worlds, options) is kept.
-- Untested: Xbox Live sign-in, multiplayer and Realms, the Store, long sessions. ZettaBridge itself is
+- Xbox Live sign-in does not complete yet. The Microsoft login works, and Xbox Live accepts the
+  account's ticket (`user.auth.xboxlive.com`). It then answers the game's request for a device token
+  with HTTP 400 (`device.auth.xboxlive.com`), and the game shows "An error occurred". The game asks
+  for that token with the account's ticket (`AuthMethod` `RPS`), which the service no longer takes:
+  a correctly signed request with a made-up ticket gets the same 400 as a method that does not
+  exist, a badly signed one gets 403, and the user service answers 401 to the same ticket.
+- Untested: multiplayer and Realms, the Store, long sessions. ZettaBridge itself is
   early-stage software.
 - Local check: `tests/guest/spinlock_rewrite.c` (4 threads on one byte lock, before and after
   `zbfix`). It used to hang under `zbrun` before the `STREX` fix and now counts exactly at 20M

@@ -40,6 +40,7 @@ final class GuestInstrumentation extends Instrumentation {
     public Activity newActivity(ClassLoader cl, String className, Intent intent)
             throws InstantiationException, IllegalAccessException, ClassNotFoundException {
         Activity plugin = runtime.instantiatePluginActivity(intent);
+        if (plugin == null) plugin = runtime.instantiateDeclaredActivity(cl, className);
         return plugin != null ? plugin : base.newActivity(cl, className, intent);
     }
 

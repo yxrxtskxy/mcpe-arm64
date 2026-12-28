@@ -211,6 +211,28 @@ final class GuestRuntime {
         }
     }
 
+    /**
+     * A plugin activity the host's manifest declares under its own name. The system starts those
+     * itself, from a PendingIntent the plugin made, so their intents never pass through route().
+     */
+    Activity instantiateDeclaredActivity(ClassLoader host, String className) {
+        try {
+            host.loadClass(className);
+            return null;  // the launcher's own
+        } catch (ClassNotFoundException e) {
+            LoadedPlugin p = current;
+            if (p != null && p.activities.containsKey(className)) {
+                try {
+                    return (Activity) p.classLoader.loadClass(className).getDeclaredConstructor().newInstance();
+                } catch (ReflectiveOperationException | RuntimeException failure) {
+                    Log.e(TAG, "cannot instantiate " + className, failure);
+                }
+            }
+            // The process was restarted under it, without the game: a stub closes itself.
+            return new Stubs.Standard();
+        }
+    }
+
     private synchronized LoadedPlugin pluginOf(Activity activity) {
         ClassLoader cl = activity.getClass().getClassLoader();
         for (LoadedPlugin p : plugins.values()) {
@@ -277,7 +299,7 @@ final class GuestRuntime {
         LoadedPlugin p = pluginOf(activity);
         if (p == null || intent == null) return intent;
         Intent original = intent.getParcelableExtra(EXTRA_INTENT);
-        if (original == null) return intent;
+        if (original == null) original = intent;
         original.setExtrasClassLoader(p.classLoader);
         return original;
     }
