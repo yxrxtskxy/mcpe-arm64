@@ -126,6 +126,90 @@ static bool StoreDual(TranslatorVisitor& v, bool P, bool U, bool W, Reg n, Reg t
     return true;
 }
 
+static bool LoadExclusiveByte(TranslatorVisitor& v, Reg n, Reg t, IR::AccType acc_type) {
+    if (t == Reg::PC || n == Reg::PC) {
+        return v.UnpredictableInstruction();
+    }
+
+    const auto address = v.ir.GetRegister(n);
+    const auto value = v.ir.ZeroExtendToWord(v.ir.ExclusiveReadMemory8(address, acc_type));
+
+    v.ir.SetRegister(t, value);
+    return true;
+}
+
+static bool StoreExclusiveByte(TranslatorVisitor& v, Reg n, Reg t, Reg d, IR::AccType acc_type) {
+    if (d == Reg::PC || t == Reg::PC || n == Reg::PC) {
+        return v.UnpredictableInstruction();
+    }
+    if (d == n || d == t) {
+        return v.UnpredictableInstruction();
+    }
+
+    const auto address = v.ir.GetRegister(n);
+    const auto value = v.ir.LeastSignificantByte(v.ir.GetRegister(t));
+    const auto passed = v.ir.ExclusiveWriteMemory8(address, value, acc_type);
+    v.ir.SetRegister(d, passed);
+    return true;
+}
+
+static bool LoadExclusiveHalf(TranslatorVisitor& v, Reg n, Reg t, IR::AccType acc_type) {
+    if (t == Reg::PC || n == Reg::PC) {
+        return v.UnpredictableInstruction();
+    }
+
+    const auto address = v.ir.GetRegister(n);
+    const auto value = v.ir.ZeroExtendToWord(v.ir.ExclusiveReadMemory16(address, acc_type));
+
+    v.ir.SetRegister(t, value);
+    return true;
+}
+
+static bool StoreExclusiveHalf(TranslatorVisitor& v, Reg n, Reg t, Reg d, IR::AccType acc_type) {
+    if (d == Reg::PC || t == Reg::PC || n == Reg::PC) {
+        return v.UnpredictableInstruction();
+    }
+    if (d == n || d == t) {
+        return v.UnpredictableInstruction();
+    }
+
+    const auto address = v.ir.GetRegister(n);
+    const auto value = v.ir.LeastSignificantHalf(v.ir.GetRegister(t));
+    const auto passed = v.ir.ExclusiveWriteMemory16(address, value, acc_type);
+    v.ir.SetRegister(d, passed);
+    return true;
+}
+
+static bool LoadExclusiveDual(TranslatorVisitor& v, Reg n, Reg t, Reg t2, IR::AccType acc_type) {
+    if (t == Reg::PC || t2 == Reg::PC || t == t2 || n == Reg::PC) {
+        return v.UnpredictableInstruction();
+    }
+
+    const auto address = v.ir.GetRegister(n);
+    const auto [lo, hi] = v.ir.ExclusiveReadMemory64(address, acc_type);
+
+    // DO NOT SWAP hi AND lo IN BIG ENDIAN MODE, THIS IS CORRECT BEHAVIOUR
+    v.ir.SetRegister(t, lo);
+    v.ir.SetRegister(t2, hi);
+    return true;
+}
+
+static bool StoreExclusiveDual(TranslatorVisitor& v, Reg n, Reg t, Reg t2, Reg d, IR::AccType acc_type) {
+    if (d == Reg::PC || t == Reg::PC || t2 == Reg::PC || n == Reg::PC) {
+        return v.UnpredictableInstruction();
+    }
+    if (d == n || d == t || d == t2) {
+        return v.UnpredictableInstruction();
+    }
+
+    const auto address = v.ir.GetRegister(n);
+    const auto value_lo = v.ir.GetRegister(t);
+    const auto value_hi = v.ir.GetRegister(t2);
+    const auto passed = v.ir.ExclusiveWriteMemory64(address, value_lo, value_hi, acc_type);
+    v.ir.SetRegister(d, passed);
+    return true;
+}
+
 bool TranslatorVisitor::thumb32_LDA(Reg n, Reg t) {
     if (t == Reg::PC || n == Reg::PC) {
         return UnpredictableInstruction();
@@ -156,27 +240,28 @@ bool TranslatorVisitor::thumb32_LDAH(Reg n, Reg t) {
     return true;
 }
 
-// ARMv8 "load acquire exclusive" behaves like LDREX*; "store release exclusive" like STREX*.
+// ARMv8 LDAEX* and STLEX* are LDREX* and STREX* with acquire and release ordering. Bionic's locks
+// rely on it: they have no barrier of their own.
 bool TranslatorVisitor::thumb32_LDAEX(Reg n, Reg t) {
     if (t == Reg::PC || n == Reg::PC) {
         return UnpredictableInstruction();
     }
 
     const auto address = ir.GetRegister(n);
-    ir.SetRegister(t, ir.ExclusiveReadMemory32(address, IR::AccType::ATOMIC));
+    ir.SetRegister(t, ir.ExclusiveReadMemory32(address, IR::AccType::ORDERED));
     return true;
 }
 
 bool TranslatorVisitor::thumb32_LDAEXB(Reg n, Reg t) {
-    return thumb32_LDREXB(n, t);
+    return LoadExclusiveByte(*this, n, t, IR::AccType::ORDERED);
 }
 
 bool TranslatorVisitor::thumb32_LDAEXH(Reg n, Reg t) {
-    return thumb32_LDREXH(n, t);
+    return LoadExclusiveHalf(*this, n, t, IR::AccType::ORDERED);
 }
 
 bool TranslatorVisitor::thumb32_LDAEXD(Reg n, Reg t, Reg t2) {
-    return thumb32_LDREXD(n, t, t2);
+    return LoadExclusiveDual(*this, n, t, t2, IR::AccType::ORDERED);
 }
 
 bool TranslatorVisitor::thumb32_STLB(Reg n, Reg t) {
@@ -208,21 +293,21 @@ bool TranslatorVisitor::thumb32_STLEX(Reg n, Reg t, Reg d) {
     }
 
     const auto address = ir.GetRegister(n);
-    const auto passed = ir.ExclusiveWriteMemory32(address, ir.GetRegister(t), IR::AccType::ATOMIC);
+    const auto passed = ir.ExclusiveWriteMemory32(address, ir.GetRegister(t), IR::AccType::ORDERED);
     ir.SetRegister(d, passed);
     return true;
 }
 
 bool TranslatorVisitor::thumb32_STLEXB(Reg n, Reg t, Reg d) {
-    return thumb32_STREXB(n, t, d);
+    return StoreExclusiveByte(*this, n, t, d, IR::AccType::ORDERED);
 }
 
 bool TranslatorVisitor::thumb32_STLEXH(Reg n, Reg t, Reg d) {
-    return thumb32_STREXH(n, t, d);
+    return StoreExclusiveHalf(*this, n, t, d, IR::AccType::ORDERED);
 }
 
 bool TranslatorVisitor::thumb32_STLEXD(Reg n, Reg t, Reg t2, Reg d) {
-    return thumb32_STREXD(n, t, t2, d);
+    return StoreExclusiveDual(*this, n, t, t2, d, IR::AccType::ORDERED);
 }
 
 bool TranslatorVisitor::thumb32_LDRD_imm_1(bool U, Reg n, Reg t, Reg t2, Imm<8> imm8) {
@@ -262,41 +347,15 @@ bool TranslatorVisitor::thumb32_LDREX(Reg n, Reg t, Imm<8> imm8) {
 }
 
 bool TranslatorVisitor::thumb32_LDREXB(Reg n, Reg t) {
-    if (t == Reg::PC || n == Reg::PC) {
-        return UnpredictableInstruction();
-    }
-
-    const auto address = ir.GetRegister(n);
-    const auto value = ir.ZeroExtendToWord(ir.ExclusiveReadMemory8(address, IR::AccType::ATOMIC));
-
-    ir.SetRegister(t, value);
-    return true;
+    return LoadExclusiveByte(*this, n, t, IR::AccType::ATOMIC);
 }
 
 bool TranslatorVisitor::thumb32_LDREXD(Reg n, Reg t, Reg t2) {
-    if (t == Reg::PC || t2 == Reg::PC || t == t2 || n == Reg::PC) {
-        return UnpredictableInstruction();
-    }
-
-    const auto address = ir.GetRegister(n);
-    const auto [lo, hi] = ir.ExclusiveReadMemory64(address, IR::AccType::ATOMIC);
-
-    // DO NOT SWAP hi AND lo IN BIG ENDIAN MODE, THIS IS CORRECT BEHAVIOUR
-    ir.SetRegister(t, lo);
-    ir.SetRegister(t2, hi);
-    return true;
+    return LoadExclusiveDual(*this, n, t, t2, IR::AccType::ATOMIC);
 }
 
 bool TranslatorVisitor::thumb32_LDREXH(Reg n, Reg t) {
-    if (t == Reg::PC || n == Reg::PC) {
-        return UnpredictableInstruction();
-    }
-
-    const auto address = ir.GetRegister(n);
-    const auto value = ir.ZeroExtendToWord(ir.ExclusiveReadMemory16(address, IR::AccType::ATOMIC));
-
-    ir.SetRegister(t, value);
-    return true;
+    return LoadExclusiveHalf(*this, n, t, IR::AccType::ATOMIC);
 }
 
 bool TranslatorVisitor::thumb32_STL(Reg n, Reg t) {
@@ -325,49 +384,15 @@ bool TranslatorVisitor::thumb32_STREX(Reg n, Reg t, Reg d, Imm<8> imm8) {
 }
 
 bool TranslatorVisitor::thumb32_STREXB(Reg n, Reg t, Reg d) {
-    if (d == Reg::PC || t == Reg::PC || n == Reg::PC) {
-        return UnpredictableInstruction();
-    }
-    if (d == n || d == t) {
-        return UnpredictableInstruction();
-    }
-
-    const auto address = ir.GetRegister(n);
-    const auto value = ir.LeastSignificantByte(ir.GetRegister(t));
-    const auto passed = ir.ExclusiveWriteMemory8(address, value, IR::AccType::ATOMIC);
-    ir.SetRegister(d, passed);
-    return true;
+    return StoreExclusiveByte(*this, n, t, d, IR::AccType::ATOMIC);
 }
 
 bool TranslatorVisitor::thumb32_STREXD(Reg n, Reg t, Reg t2, Reg d) {
-    if (d == Reg::PC || t == Reg::PC || t2 == Reg::PC || n == Reg::PC) {
-        return UnpredictableInstruction();
-    }
-    if (d == n || d == t || d == t2) {
-        return UnpredictableInstruction();
-    }
-
-    const auto address = ir.GetRegister(n);
-    const auto value_lo = ir.GetRegister(t);
-    const auto value_hi = ir.GetRegister(t2);
-    const auto passed = ir.ExclusiveWriteMemory64(address, value_lo, value_hi, IR::AccType::ATOMIC);
-    ir.SetRegister(d, passed);
-    return true;
+    return StoreExclusiveDual(*this, n, t, t2, d, IR::AccType::ATOMIC);
 }
 
 bool TranslatorVisitor::thumb32_STREXH(Reg n, Reg t, Reg d) {
-    if (d == Reg::PC || t == Reg::PC || n == Reg::PC) {
-        return UnpredictableInstruction();
-    }
-    if (d == n || d == t) {
-        return UnpredictableInstruction();
-    }
-
-    const auto address = ir.GetRegister(n);
-    const auto value = ir.LeastSignificantHalf(ir.GetRegister(t));
-    const auto passed = ir.ExclusiveWriteMemory16(address, value, IR::AccType::ATOMIC);
-    ir.SetRegister(d, passed);
-    return true;
+    return StoreExclusiveHalf(*this, n, t, d, IR::AccType::ATOMIC);
 }
 
 bool TranslatorVisitor::thumb32_TBB(Reg n, Reg m) {
