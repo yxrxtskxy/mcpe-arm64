@@ -222,8 +222,15 @@ In `upstream/ZettaBridge/third_party/dynarmic`, on top of ZettaBridge's own two 
     being read and written around the instructions that may set them. Those register moves are slow
     on many cores. Host code called in between can now leave one of its own sticky flags in the
     guest's FPSCR; the game was not seen to read them.
+  - *Conditional blocks* branch on the host's flags when they still hold the guest's, and otherwise
+    test one bit where one flag decides. They used to write all four flags to NZCV first.
+  - A guest `DMB` is a `DMB ISH` rather than a `DMB SY`, and the halt check at each block link is a
+    plain load rather than an acquire.
   - A guest write to FPSCR now changes the host's rounding and flush-to-zero mode at once. It used
     to wait until the thread next entered translated code.
+  - With precise faults on, the check after each memory access read the 32-bit halt flag with a
+    64-bit acquire. That faults on CPUs before ARMv8.4 when the flag is not 8-byte aligned; it is
+    now a 32-bit load.
 
 ## Building (Windows + WSL)
 

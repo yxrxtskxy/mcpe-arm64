@@ -305,7 +305,7 @@ void A32AddressSpace::EmitPrelude() {
         // From here on FPSR holds what the guest raises: see FpsrManager.
         code.MSR(oaknut::SystemReg::FPSR, XZR);
 
-        code.LDAR(Wscratch0, Xhalt);
+        code.LDR(Wscratch0, Xhalt);
         code.CBNZ(Wscratch0, return_from_run_code);
 
         code.BR(X19);
@@ -360,7 +360,9 @@ void A32AddressSpace::EmitPrelude() {
     {
         oaknut::Label l_this, l_addr, l_fast_dispatch_table, fast_dispatch_miss;
 
-        code.LDAR(Wscratch0, Xhalt);
+        // A plain load, here and at block links: it only has to see a halt request soon, which any
+        // load does. return_from_run_code takes the request with an acquire.
+        code.LDR(Wscratch0, Xhalt);
         code.CBNZ(Wscratch0, return_from_run_code);
 
         if (conf.enable_cycle_counting) {

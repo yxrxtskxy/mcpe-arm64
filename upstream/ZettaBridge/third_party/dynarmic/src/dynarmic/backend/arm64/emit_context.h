@@ -32,6 +32,14 @@ inline SharedLabel GenSharedLabel() {
     return std::make_shared<oaknut::Label>();
 }
 
+/// Which of the guest's CPSR condition flags the host's NZCV register holds as well, so that a
+/// branch on them does not need to load them.
+enum class HostFlags {
+    None,
+    NZ,
+    NZCV,
+};
+
 struct EmitContext {
     IR::Block& block;
     RegAlloc& reg_alloc;
@@ -41,6 +49,10 @@ struct EmitContext {
     FastmemManager& fastmem;
 
     std::vector<std::function<void()>> deferred_emits;
+
+    // Set by the instructions that write CPSR flags, and dropped by EmitArm64 at the next
+    // instruction it does not know to leave host flags alone.
+    HostFlags cpsr_in_host_flags = HostFlags::None;
 
     FP::FPCR FPCR(bool fpcr_controlled = true) const {
         const FP::FPCR fpcr = conf.descriptor_to_fpcr(block.Location());

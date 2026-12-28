@@ -22,10 +22,52 @@ namespace Dynarmic::Backend::Arm64 {
 
 using namespace oaknut::util;
 
-oaknut::Label EmitA32Cond(oaknut::CodeGenerator& code, EmitContext&, IR::Cond cond) {
+static bool IsInHostFlags(const Argument& arg) {
+    return !arg.IsImmediate() && arg.CurrentLocationKind() == HostLoc::Kind::Flags;
+}
+
+oaknut::Label EmitA32Cond(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Cond cond) {
     oaknut::Label pass;
-    // TODO: Flags in host flags
+
+    const bool only_nz = cond == IR::Cond::EQ || cond == IR::Cond::NE || cond == IR::Cond::MI || cond == IR::Cond::PL;
+    if (ctx.cpsr_in_host_flags == HostFlags::NZCV || (ctx.cpsr_in_host_flags == HostFlags::NZ && only_nz)) {
+        code.B(static_cast<oaknut::Cond>(cond), pass);
+        return pass;
+    }
+
     code.LDR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
+
+    // One flag decides: test its bit rather than write all four to NZCV first.
+    constexpr int n_bit = 31, z_bit = 30, c_bit = 29, v_bit = 28;
+    switch (cond) {
+    case IR::Cond::EQ:
+        code.TBNZ(Wscratch0, z_bit, pass);
+        return pass;
+    case IR::Cond::NE:
+        code.TBZ(Wscratch0, z_bit, pass);
+        return pass;
+    case IR::Cond::CS:
+        code.TBNZ(Wscratch0, c_bit, pass);
+        return pass;
+    case IR::Cond::CC:
+        code.TBZ(Wscratch0, c_bit, pass);
+        return pass;
+    case IR::Cond::MI:
+        code.TBNZ(Wscratch0, n_bit, pass);
+        return pass;
+    case IR::Cond::PL:
+        code.TBZ(Wscratch0, n_bit, pass);
+        return pass;
+    case IR::Cond::VS:
+        code.TBNZ(Wscratch0, v_bit, pass);
+        return pass;
+    case IR::Cond::VC:
+        code.TBZ(Wscratch0, v_bit, pass);
+        return pass;
+    default:
+        break;
+    }
+
     code.MSR(oaknut::SystemReg::NZCV, Xscratch0);
     code.B(static_cast<oaknut::Cond>(cond), pass);
     return pass;
@@ -69,7 +111,7 @@ void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::Li
             code.B(LE, fail);
             EmitBlockLinkRelocation(code, ctx, terminal.next, BlockRelocationType::Branch);
         } else {
-            code.LDAR(Wscratch0, Xhalt);
+            code.LDR(Wscratch0, Xhalt);
             code.CBNZ(Wscratch0, fail);
             EmitBlockLinkRelocation(code, ctx, terminal.next, BlockRelocationType::Branch);
         }
@@ -142,7 +184,7 @@ void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::Ch
 
 void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::CheckHalt terminal, IR::LocationDescriptor initial_location, bool is_single_step) {
     oaknut::Label fail;
-    code.LDAR(Wscratch0, Xhalt);
+    code.LDR(Wscratch0, Xhalt);
     code.CBNZ(Wscratch0, fail);
     EmitA32Terminal(code, ctx, terminal.else_, initial_location, is_single_step);
     code.l(fail);
@@ -170,8 +212,10 @@ void EmitA32CheckMemoryAbort(oaknut::CodeGenerator& code, EmitContext& ctx, IR::
 
     const A32::LocationDescriptor current_location{IR::LocationDescriptor{inst->GetArg(0).GetU64()}};
 
-    code.LDAR(Xscratch0, Xhalt);
-    code.TST(Xscratch0, static_cast<u32>(HaltReason::MemoryAbort));
+    // 32 bits, as the halt reason is: a 64-bit acquire faults where it is not 8-byte aligned.
+    // This thread's own callback sets the bit, so no ordering is needed.
+    code.LDR(Wscratch0, Xhalt);
+    code.TST(Wscratch0, static_cast<u32>(HaltReason::MemoryAbort));
     code.B(EQ, end);
     EmitSetUpperLocationDescriptor(code, ctx, current_location, ctx.block.Location());
     code.MOV(Wscratch0, current_location.PC());
@@ -399,19 +443,25 @@ void EmitIR<IR::Opcode::A32SetCpsr>(oaknut::CodeGenerator& code, EmitContext& ct
 template<>
 void EmitIR<IR::Opcode::A32SetCpsrNZCV>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    const bool in_host_flags = IsInHostFlags(args[0]);
     auto Wnzcv = ctx.reg_alloc.ReadW(args[0]);
     RegAlloc::Realize(Wnzcv);
 
     code.STR(Wnzcv, Xstate, offsetof(A32JitState, cpsr_nzcv));
+
+    ctx.cpsr_in_host_flags = in_host_flags ? HostFlags::NZCV : HostFlags::None;
 }
 
 template<>
 void EmitIR<IR::Opcode::A32SetCpsrNZCVRaw>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    const bool in_host_flags = IsInHostFlags(args[0]);
     auto Wnzcv = ctx.reg_alloc.ReadW(args[0]);
     RegAlloc::Realize(Wnzcv);
 
     code.STR(Wnzcv, Xstate, offsetof(A32JitState, cpsr_nzcv));
+
+    ctx.cpsr_in_host_flags = in_host_flags ? HostFlags::NZCV : HostFlags::None;
 }
 
 template<>
@@ -431,6 +481,7 @@ template<>
 void EmitIR<IR::Opcode::A32SetCpsrNZ>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
 
+    const bool in_host_flags = IsInHostFlags(args[0]);
     auto Wnz = ctx.reg_alloc.ReadW(args[0]);
     RegAlloc::Realize(Wnz);
 
@@ -440,11 +491,14 @@ void EmitIR<IR::Opcode::A32SetCpsrNZ>(oaknut::CodeGenerator& code, EmitContext& 
     code.AND(Wscratch0, Wscratch0, 0x30000000);
     code.ORR(Wscratch0, Wscratch0, Wnz);
     code.STR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
+
+    ctx.cpsr_in_host_flags = in_host_flags ? HostFlags::NZ : HostFlags::None;
 }
 
 template<>
 void EmitIR<IR::Opcode::A32SetCpsrNZC>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    ctx.cpsr_in_host_flags = IsInHostFlags(args[0]) ? HostFlags::NZ : HostFlags::None;
 
     // TODO: Track latent value
 
@@ -637,7 +691,8 @@ void EmitIR<IR::Opcode::A32DataSynchronizationBarrier>(oaknut::CodeGenerator& co
 
 template<>
 void EmitIR<IR::Opcode::A32DataMemoryBarrier>(oaknut::CodeGenerator& code, EmitContext&, IR::Inst*) {
-    code.DMB(oaknut::BarrierOp::SY);
+    // Other threads are all the guest shares memory with, and they are in the inner shareable domain.
+    code.DMB(oaknut::BarrierOp::ISH);
 }
 
 template<>
