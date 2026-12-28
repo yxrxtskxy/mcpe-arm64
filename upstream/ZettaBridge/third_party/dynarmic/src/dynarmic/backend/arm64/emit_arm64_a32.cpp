@@ -654,13 +654,11 @@ template<>
 void EmitIR<IR::Opcode::A32GetFpscr>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto Wfpscr = ctx.reg_alloc.WriteW(inst);
     RegAlloc::Realize(Wfpscr);
-    ctx.fpsr.Spill();
 
-    static_assert(offsetof(A32JitState, fpsr) + sizeof(u32) == offsetof(A32JitState, fpsr_nzcv));
-
-    code.LDR(Wfpscr, Xstate, offsetof(A32JitState, upper_location_descriptor));
-    code.LDP(Wscratch0, Wscratch1, Xstate, offsetof(A32JitState, fpsr));
-    code.AND(Wfpscr, Wfpscr, 0xffff'0000);
+    ctx.fpsr.GetFpsr(Wfpscr);
+    code.LDR(Wscratch0, Xstate, offsetof(A32JitState, upper_location_descriptor));
+    code.LDR(Wscratch1, Xstate, offsetof(A32JitState, fpsr_nzcv));
+    code.AND(Wscratch0, Wscratch0, 0xffff'0000);
     code.ORR(Wscratch0, Wscratch0, Wscratch1);
     code.ORR(Wfpscr, Wfpscr, Wscratch0);
 }
@@ -680,6 +678,11 @@ void EmitIR<IR::Opcode::A32SetFpscr>(oaknut::CodeGenerator& code, EmitContext& c
     code.AND(Wscratch0, Wscratch0, 0x0000'ffff);
     code.ORR(Wscratch0, Wscratch0, Wscratch1);
     code.STR(Wscratch0, Xstate, offsetof(A32JitState, upper_location_descriptor));
+
+    // The blocks that follow are translated for the new rounding and flush-to-zero modes. Without
+    // this they ran with the old ones until translated code was next left and entered again.
+    code.AND(Wscratch0, Wscratch0, 0xffff'0000);
+    code.MSR(oaknut::SystemReg::FPCR, Xscratch0);
 
     code.MOV(Wscratch0, 0x0800'009f);
     code.AND(Wscratch0, Wfpscr, Wscratch0);

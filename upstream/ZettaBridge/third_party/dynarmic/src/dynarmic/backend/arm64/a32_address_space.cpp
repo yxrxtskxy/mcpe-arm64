@@ -302,6 +302,8 @@ void A32AddressSpace::EmitPrelude() {
         code.MRS(Xscratch1, oaknut::SystemReg::FPCR);
         code.STR(Wscratch1, SP, offsetof(StackLayout, save_host_fpcr));
         code.MSR(oaknut::SystemReg::FPCR, Xscratch0);
+        // From here on FPSR holds what the guest raises: see FpsrManager.
+        code.MSR(oaknut::SystemReg::FPSR, XZR);
 
         code.LDAR(Wscratch0, Xhalt);
         code.CBNZ(Wscratch0, return_from_run_code);
@@ -340,6 +342,8 @@ void A32AddressSpace::EmitPrelude() {
         code.MRS(Xscratch1, oaknut::SystemReg::FPCR);
         code.STR(Wscratch1, SP, offsetof(StackLayout, save_host_fpcr));
         code.MSR(oaknut::SystemReg::FPCR, Xscratch0);
+        // From here on FPSR holds what the guest raises: see FpsrManager.
+        code.MSR(oaknut::SystemReg::FPSR, XZR);
 
         oaknut::Label step_hr_loop;
         code.l(step_hr_loop);
@@ -415,6 +419,11 @@ void A32AddressSpace::EmitPrelude() {
             code.BL(prelude_info.add_ticks);
         }
 
+        code.LDR(Wscratch0, Xstate, offsetof(A32JitState, fpsr));
+        code.MRS(Xscratch1, oaknut::SystemReg::FPSR);
+        code.ORR(Wscratch0, Wscratch0, Wscratch1);
+        code.STR(Wscratch0, Xstate, offsetof(A32JitState, fpsr));
+
         code.LDR(Wscratch0, SP, offsetof(StackLayout, save_host_fpcr));
         code.MSR(oaknut::SystemReg::FPCR, Xscratch0);
 
@@ -481,6 +490,7 @@ EmitConfig A32AddressSpace::GetEmitConfig() {
 
         .state_nzcv_offset = offsetof(A32JitState, cpsr_nzcv),
         .state_fpsr_offset = offsetof(A32JitState, fpsr),
+        .fpsr_live_in_host_register = true,
         .state_exclusive_state_offset = offsetof(A32JitState, exclusive_state),
         .state_exclusive_address_offset = offsetof(A32JitState, exclusive_address),
         .state_exclusive_value_offset = offsetof(A32JitState, exclusive_value),

@@ -218,6 +218,12 @@ In `upstream/ZettaBridge/third_party/dynarmic`, on top of ZettaBridge's own two 
     - Without them the game aborted seconds after starting, with `Scudo ERROR: invalid chunk state`.
       With only one of them, a lock and allocator stress test on the phone still fails.
       `qemu-aarch64` on a PC shows neither: the PC's own memory ordering hides it.
+  - *Guest floating-point flags stay in the host's FPSR* while translated code runs, instead of
+    being read and written around the instructions that may set them. Those register moves are slow
+    on many cores. Host code called in between can now leave one of its own sticky flags in the
+    guest's FPSCR; the game was not seen to read them.
+  - A guest write to FPSCR now changes the host's rounding and flush-to-zero mode at once. It used
+    to wait until the thread next entered translated code.
 
 ## Building (Windows + WSL)
 

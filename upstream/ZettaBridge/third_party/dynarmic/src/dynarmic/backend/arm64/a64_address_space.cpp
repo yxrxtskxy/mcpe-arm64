@@ -585,6 +585,7 @@ EmitConfig A64AddressSpace::GetEmitConfig() {
 
         .state_nzcv_offset = offsetof(A64JitState, cpsr_nzcv),
         .state_fpsr_offset = offsetof(A64JitState, fpsr),
+        .fpsr_live_in_host_register = false,
         .state_exclusive_state_offset = offsetof(A64JitState, exclusive_state),
         .state_exclusive_address_offset = 0,
         .state_exclusive_value_offset = 0,

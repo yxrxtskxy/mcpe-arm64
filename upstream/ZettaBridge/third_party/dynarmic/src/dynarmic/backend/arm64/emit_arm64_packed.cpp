@@ -39,9 +39,11 @@ static void EmitSaturatedPackedOp(oaknut::CodeGenerator&, EmitContext& ctx, IR::
     auto Va = ctx.reg_alloc.ReadD(args[0]);
     auto Vb = ctx.reg_alloc.ReadD(args[1]);
     RegAlloc::Realize(Vresult, Va, Vb);
-    ctx.fpsr.Spill();
 
+    // The host instruction sets FPSR.QC when it saturates; the guest's leaves FPSCR.QC alone.
+    ctx.fpsr.BeginDiscard();
     emit(Vresult, Va, Vb);
+    ctx.fpsr.EndDiscard();
 }
 
 template<>

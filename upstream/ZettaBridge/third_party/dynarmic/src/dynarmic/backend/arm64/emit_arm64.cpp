@@ -198,7 +198,7 @@ EmittedBlockInfo EmitArm64(oaknut::CodeGenerator& code, IR::Block block, const E
 
     EmittedBlockInfo ebi;
 
-    FpsrManager fpsr_manager{code, conf.state_fpsr_offset};
+    FpsrManager fpsr_manager{code, conf.state_fpsr_offset, conf.fpsr_live_in_host_register};
     RegAlloc reg_alloc{code, fpsr_manager, GPR_ORDER, FPR_ORDER};
     EmitContext ctx{block, reg_alloc, conf, ebi, fpsr_manager, fastmem_manager, {}};
 

@@ -164,6 +164,7 @@ struct EmitConfig {
     // State offsets
     size_t state_nzcv_offset;
     size_t state_fpsr_offset;
+    bool fpsr_live_in_host_register;  // See FpsrManager
     size_t state_exclusive_state_offset;
     size_t state_exclusive_address_offset;  // Only for fastmem_exclusive_access
     size_t state_exclusive_value_offset;    // Only for fastmem_exclusive_access
