@@ -73,7 +73,7 @@ launcher:
 
 | Path | What |
 |---|---|
-| `android/` | The app (Gradle). Java sources of the ZettaBridge launcher are used in place from `upstream/`; `app/src/main` holds this project's manifest, resources, `GameLauncherActivity` and `GamePatches`. |
+| `android/` | The app (Gradle). Java sources of the ZettaBridge launcher are used in place from `upstream/`; `app/src/main` holds this project's manifest, resources, `GameLauncherActivity`, `GamePatches`, the file opening (`OpenFileActivity`, `OpenedFileProvider`) and two classes that replace the Microsoft account library's own (`com.microsoft.onlineid`). |
 | `upstream/` | ZettaBridge and its Dynarmic, vendored, with this project's changes (see below) made in place. `upstream/README.md` names the upstream commits and shows how to list the changes. |
 | `tools/` | Toolchain setup, fetch, build and signing scripts. |
 | `tests/` | Local load test: Minecraft's libraries through the real guest linker on this PC. |
@@ -235,7 +235,8 @@ In `upstream/ZettaBridge/third_party/dynarmic`, on top of ZettaBridge's own two 
 - **`Jit::ReleaseCache()`.** It clears the code cache at once, outside `Run`, and gives the
   memory back: the code pages through `madvise(MADV_DONTNEED)`, the fast-dispatch table and the
   bookkeeping.
-- **Cheaper translated code (arm64).** Not yet measured on a phone; numbers under Status.
+- **Cheaper translated code (arm64).** Numbers under Status, from emulation; the gain on a phone is
+  not measured yet.
   - *Atomics inline.* `fastmem_exclusive_access` now works on arm64, and ZettaBridge turns it on
     there. Each `LDREX` and `STREX` used to save the registers and call into C++; the game has
     about 141,000 of each. `LDREX` is now a plain load that remembers its address and value, and
@@ -255,6 +256,8 @@ In `upstream/ZettaBridge/third_party/dynarmic`, on top of ZettaBridge's own two 
     being read and written around the instructions that may set them. Those register moves are slow
     on many cores. Host code called in between can now leave one of its own sticky flags in the
     guest's FPSCR; the game was not seen to read them.
+  - Packed saturating instructions (`QADD8` and the like) no longer set FPSCR.QC, which the guest's
+    leave alone.
   - *Conditional blocks* branch on the host's flags when they still hold the guest's, and otherwise
     test one bit where one flag decides. They used to write all four flags to NZCV first.
   - A guest `DMB` is a `DMB ISH` rather than a `DMB SY`, and the halt check at each block link is a
@@ -271,6 +274,8 @@ In `upstream/ZettaBridge/third_party/dynarmic`, on top of ZettaBridge's own two 
     flush is done where the CPU says it needs none (`CTR_EL0.IDC`/`DIC`).
   - The emitter's configuration is built once, not for every block, the IR's memory comes in
     smaller pieces, and Dynarmic's self-check of its IR runs only in debug builds.
+  - The random generator that picks which register to spill is cheap to set up, and always seeded
+    the same: the same guest code now gives the same host code.
 
 ## Building (Windows + WSL)
 
@@ -301,7 +306,8 @@ the Boost headers are missing.
 
 **Versions.** The app's `versionName` is the game's own, read from the game APK at build time
 (`1.1.5.1`). For a new release, bump `versionCode` in `android/app/build.gradle.kts`. Re-running
-with the same `versionCode` replaces that release.
+with the same `versionCode` replaces that release, under the same file name. So bump it before
+giving an APK to anyone: two different builds with one name are easy to mix up on a phone.
 
 **Uncommitted changes.** `release.sh` builds the files as they are, committed or not. If some
 changes are uncommitted, `BUILD-INFO.txt` says so, because the commit alone would not rebuild that
@@ -373,6 +379,14 @@ sh tools/wsl_build_host_x64.sh && sh tests/run_mcpe_dlopen.sh
     The GPU load is the game's own rendering. On a 60 Hz display, or with the phone's refresh rate
     left on automatic, the game draws 60 frames a second and uses about half the CPU and a third
     of the GPU.
+  - Even movement: in a recording of play at 165 Hz, 53% of the frames were drawn more than 1 ms off
+    the moment they were shown at. Replaying the recording through the frame clock leaves about 5%,
+    frames the phone could not finish in time. In simulations from 60 to 165 Hz the clock was better
+    in every case.
+  - Opening worlds and packs: Android offers the app for the four file types from Telegram, Files
+    and Downloads, and not for images, zip, PDF or MP4 files.
+- The keyboard retry (`HiddenTextInput`) comes from reading the game's code. The fault was not
+  reproduced on an affected phone.
 - First launch after each install or update spends a few seconds importing the bundled game; the
   game's data directory (worlds, options) is kept.
 - Xbox Live sign-in does not complete yet. The Microsoft login works, and Xbox Live accepts the
@@ -392,10 +406,24 @@ sh tools/wsl_build_host_x64.sh && sh tests/run_mcpe_dlopen.sh
   - It covers ARM and Thumb calls through function pointers, two generated stubs that share one
     table slot, and code rewritten in place followed by `cacheflush`.
   - It passes, and the indirect-call loop runs in 29 ns per iteration instead of 39.5 ns.
+- Phone check of the translator: Dynarmic's own tests, pushed to `/data/local/tmp` and run there. Run
+  them after any change to the arm64 backend's atomics: a PC under `qemu-aarch64` hides ordering
+  faults. To build them (`$NDK` is the NDK's folder):
+
+  ```sh
+  cmake -S upstream/ZettaBridge/third_party/dynarmic -B build/dynarmic-tests -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DCMAKE_BUILD_TYPE=Release \
+    -DDYNARMIC_TESTS=ON -DDYNARMIC_USE_BUNDLED_EXTERNALS=ON \
+    -DDYNARMIC_USE_PRECOMPILED_HEADERS=OFF -DDYNARMIC_WARNINGS_AS_ERRORS=OFF \
+    -DCMAKE_CXX_FLAGS="-DFMT_CONSTEVAL=" -DBoost_INCLUDE_DIR="$PWD/.deps/boost-headers"
+  ninja -C build/dynarmic-tests dynarmic_tests      # build/dynarmic-tests/tests/dynarmic_tests
+  ```
 - ZettaBridge's host tests (`tests/host`, built with `ZB_BUILD_TESTS=ON` in WSL): the same 21
   tests fail under WSL1 with and without this project's changes. The causes are environmental:
   Xbyak "code is too big" and symlink loops. The other 32 pass, including the new inline host
-  call test and the updated runtime report test.
+  call test and the updated runtime report test. `frame_clock_test`, added later, passes on the
+  phone.
 
 Troubleshooting on the phone: **Runtime tools** → the game → *Last run report*. Runtime tools has
 no icon or shortcut. It opens from the "could not be started" screen, or with
@@ -412,8 +440,16 @@ noncommercial use only, and no competing product. Its licence text is in
 Dynarmic is 0BSD. The AOSP runtime libraries are
 Apache-2.0. Minecraft is Mojang's: build this only from a copy of the game you own, and do not
 distribute the resulting APK.
-- **Cheaper translated code and translation: checked under emulation only, not yet on a phone.**
-  Built for arm64 Linux and run with `qemu-aarch64`, old and new translator side by side:
+- **Cheaper translated code and translation: runs on the phone, speed measured under emulation
+  only.** On the phone, new in 1.1.5-arm64.5:
+  - The game starts and plays. Without the two ordering fixes it aborted in 5 of 5 launches.
+  - Dynarmic's tests pass (133 test cases), with new ones for the inline atomics
+    (`test_exclusive_access.cpp`) and for flags and FPSCR (`test_host_flags.cpp`).
+  - A lock and allocator stress test passes with 4, 8 and 16 threads. It is not in the repository;
+    "atomic between threads" in `test_exclusive_access.cpp` covers the locks, and fails without the
+    Thumb fix.
+
+  The speeds, built for arm64 Linux and run with `qemu-aarch64`, old and new translator side by side:
 
   | | Before | After |
   |---|---|---|
