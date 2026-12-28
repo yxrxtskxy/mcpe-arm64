@@ -268,6 +268,7 @@ final class GuestRuntime {
         activity.setTaskDescription(new ActivityManager.TaskDescription(p.label, p.icon()));
         if (p.record != null && p.record.isTranslated()) {
             DisplayRate.follow(activity);
+            HiddenTextInput.attach(activity);
         }
     }
 

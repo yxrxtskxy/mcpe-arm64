@@ -113,6 +113,9 @@ In `upstream/ZettaBridge`.
     access" when the host declares `MANAGE_EXTERNAL_STORAGE`. `StorageAccessActivity` opens its
     settings page and returns the user's answer. The plugin context reports both permissions as
     granted while access is allowed.
+  - Minecraft's hidden text box (`HiddenTextInput`). The game asks for the soft keyboard once,
+    200 ms after it shows the box, and Android ignores that while the box has no focus or layout
+    yet. The launcher asks again until the keyboard is there, for three seconds.
   - A stub's new intent is unwrapped for a running plugin activity (`callActivityOnNewIntent`), so
     that a running game gets a file to open.
   - Image picks (`ACTION_PICK` on images) open the system file picker through `ImagePickActivity`.
