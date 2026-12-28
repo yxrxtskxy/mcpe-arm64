@@ -20,19 +20,25 @@ import com.zettabridge.core.ZBridge;
 public class GuestLaunchActivity extends Activity {
     private static final String TAG = "zb-launcher";
     static final String EXTRA_PACKAGE = "com.zettabridge.launcher.PACKAGE";
+    private static final String EXTRA_OPEN = "com.zettabridge.launcher.OPEN";
 
     /**
      * The intent that opens a plugin. The data names the plugin, because Android matches an
      * existing task against the intent that created it and ignores extras: with no data, a launch
      * of one plugin matches the task of another and revives that one instead. {@code clearTask}
      * discards a task left by a different plugin; without it a task whose process is gone is
-     * recreated from its own old intent, which is the previous game.
+     * recreated from its own old intent, which is the previous game. {@code open} is a file for the
+     * plugin to open, or null; it is part of the data, so that a running plugin's task gets this
+     * activity on top instead of only coming to the front.
      */
-    static Intent intent(Context context, String packageName, boolean clearTask) {
+    static Intent intent(Context context, String packageName, boolean clearTask, Uri open) {
+        Uri.Builder data = new Uri.Builder().scheme("zbguest").authority(packageName);
+        if (open != null) data.appendQueryParameter("open", open.toString());
         Intent intent = new Intent(Intent.ACTION_MAIN)
                 .setClass(context, GuestLaunchActivity.class)
-                .setData(Uri.parse("zbguest://" + packageName))
+                .setData(data.build())
                 .putExtra(EXTRA_PACKAGE, packageName)
+                .putExtra(EXTRA_OPEN, open)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (clearTask) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK);
         return intent;
@@ -76,16 +82,18 @@ public class GuestLaunchActivity extends Activity {
     private void launch(String packageName) throws Exception {
         GuestRuntime runtime = GuestRuntime.get();
         if (!runtime.isInstalled()) throw new IllegalStateException("guest runtime is not installed");
-        if (runtime.isRunning(packageName)) return;
+        Uri open = getIntent().getParcelableExtra(EXTRA_OPEN);
+        if (runtime.isRunning(packageName) && open == null) return;
 
         PluginRecord record = PluginStore.find(this, packageName);
         if (record == null) throw new IllegalStateException("not imported (remove this shortcut)");
         if (!record.isLaunchable()) throw new IllegalStateException(record.status());
 
         runtime.load(packageName);
-        Intent target = new Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_LAUNCHER)
-                .setClassName(packageName, record.launcherActivity);
+        Intent target = open == null
+                ? new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                : new Intent(Intent.ACTION_VIEW).setData(open);
+        target.setClassName(packageName, record.launcherActivity);
         Intent routed = runtime.route(target);
         if (routed == target) throw new IllegalStateException(record.launcherActivity + " is not a plugin activity");
         startActivity(routed);

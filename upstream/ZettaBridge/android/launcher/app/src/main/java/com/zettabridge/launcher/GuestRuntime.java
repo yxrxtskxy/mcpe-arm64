@@ -245,11 +245,7 @@ final class GuestRuntime {
         GuestWindowStyle.apply(activity, p.record != null && p.record.isTranslated());
         if (p.record != null && p.record.hideAds) AdHider.attach(activity);
 
-        Intent original = activity.getIntent().getParcelableExtra(EXTRA_INTENT);
-        if (original != null) {
-            original.setExtrasClassLoader(p.classLoader);
-            activity.setIntent(original);
-        }
+        activity.setIntent(originalIntent(activity, activity.getIntent()));
         if (icicle != null) icicle.setClassLoader(p.classLoader);
 
         CharSequence title = p.label;
@@ -273,6 +269,16 @@ final class GuestRuntime {
         if (p.record != null && p.record.isTranslated()) {
             DisplayRate.follow(activity);
         }
+    }
+
+    /** The intent a stub intent stands for; any other intent as it is. */
+    Intent originalIntent(Activity activity, Intent intent) {
+        LoadedPlugin p = pluginOf(activity);
+        if (p == null || intent == null) return intent;
+        Intent original = intent.getParcelableExtra(EXTRA_INTENT);
+        if (original == null) return intent;
+        original.setExtrasClassLoader(p.classLoader);
+        return original;
     }
 
     void onActivityDestroyed(Activity activity) {

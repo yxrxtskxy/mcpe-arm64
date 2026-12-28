@@ -1,11 +1,13 @@
 package com.zettabridge.launcher;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.util.TypedValue;
@@ -46,8 +48,18 @@ public class GameLauncherActivity extends Activity {
      */
     private static final String IMPORTED_FROM = "embedded-sha256";
 
+    /** A file for the game to open (OpenedFileProvider). */
+    private static final String EXTRA_OPEN = "open";
+
     private String packageName;
     private String importKey;
+
+    /** Starts the game, or brings it back, and has it open a file OpenFileActivity stored. */
+    static Intent openIntent(Context context, Uri stored) {
+        return new Intent(context, GameLauncherActivity.class)
+                .putExtra(EXTRA_OPEN, stored)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -100,7 +112,10 @@ public class GameLauncherActivity extends Activity {
     }
 
     private void launch() {
-        startActivity(PluginSwitchActivity.intent(this, packageName));
+        Uri open = getIntent().getParcelableExtra(EXTRA_OPEN);
+        // Exported for the launcher icon: another app's extra gets no farther than here.
+        if (!OpenedFileProvider.isStored(this, open)) open = null;
+        startActivity(PluginSwitchActivity.intent(this, packageName, open));
         // The game runs in a task of its own (:guest). Plain finish() would leave this task in
         // Recents as a second, empty window of the app.
         finishAndRemoveTask();

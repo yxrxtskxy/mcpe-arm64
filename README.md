@@ -41,6 +41,8 @@ To update, install the new APK over the old one. Your worlds are kept.
   them in `/storage/emulated/0/games/com.mojang`, the folder every Minecraft PE version uses,
   set *File Storage Location* to *External* in the game's settings. Then allow "All files access"
   when Android asks.
+- **Worlds and packs:** open a `.mcworld`, `.mcpack`, `.mcaddon` or `.mctemplate` file in your file
+  manager, browser or chat and choose Minecraft PE.
 - **Custom skins:** *Choose New Skin* opens the file picker. Pick a 64×32 or 64×64 PNG.
 - **Short freezes?** Run `adb shell setprop debug.zb.hitch 50` and restart the game. Play until it
   freezes, then run `adb logcat -d -s zbridge`. Each frame of 50 ms or more gets a `hitch:` line

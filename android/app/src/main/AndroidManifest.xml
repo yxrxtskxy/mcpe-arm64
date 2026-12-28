@@ -47,6 +47,81 @@
             </intent-filter>
         </activity>
 
+        <!-- Worlds, packs, add-ons and world templates opened from other apps. The game's own
+             manifest has filters like these, but Android only reads this one. -->
+        <activity
+            android:name=".OpenFileActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:theme="@android:style/Theme.Material.NoActionBar.TranslucentDecor">
+            <!-- The file's name is in its URI. A pathPattern's ".*" stops at the first dot it can, so
+                 each pattern fits one number of dots in the whole path; pathSuffix needs no such
+                 list, but is ignored before Android 12. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathSuffix=".mcworld" />
+                <data android:pathPattern=".*\\.mcworld" />
+                <data android:pathPattern=".*\\..*\\.mcworld" />
+                <data android:pathPattern=".*\\..*\\..*\\.mcworld" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.mcworld" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mcworld" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mcworld" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mcworld" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mcworld" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mcworld" />
+                <data android:pathSuffix=".mcpack" />
+                <data android:pathPattern=".*\\.mcpack" />
+                <data android:pathPattern=".*\\..*\\.mcpack" />
+                <data android:pathPattern=".*\\..*\\..*\\.mcpack" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.mcpack" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mcpack" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mcpack" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mcpack" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mcpack" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mcpack" />
+                <data android:pathSuffix=".mcaddon" />
+                <data android:pathPattern=".*\\.mcaddon" />
+                <data android:pathPattern=".*\\..*\\.mcaddon" />
+                <data android:pathPattern=".*\\..*\\..*\\.mcaddon" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.mcaddon" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mcaddon" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mcaddon" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mcaddon" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mcaddon" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mcaddon" />
+                <data android:pathSuffix=".mctemplate" />
+                <data android:pathPattern=".*\\.mctemplate" />
+                <data android:pathPattern=".*\\..*\\.mctemplate" />
+                <data android:pathPattern=".*\\..*\\..*\\.mctemplate" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.mctemplate" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\.mctemplate" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\.mctemplate" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\.mctemplate" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mctemplate" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\..*\\.mctemplate" />
+            </intent-filter>
+            <!-- It is not: a URI from the system's file picker or a download list is only a number,
+                 and all that Android knows of such a file is that it knows no type for it. The
+                 activity then looks at the name. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+        </activity>
+        <provider
+            android:name=".OpenedFileProvider"
+            android:authorities="${applicationId}.openedfile"
+            android:exported="false"
+            android:process=":guest" />
+
         <!-- The launcher's library screen, kept as "Runtime tools": run report, precise faults, GL
              diagnostics. No launcher entry or app shortcut: it opens from the "could not be
              started" screen, or `adb shell am start -n <package>/com.zettabridge.launcher.LibraryActivity`,

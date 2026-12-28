@@ -1,6 +1,7 @@
 package com.zettabridge.launcher;
 
 import android.app.Activity;
+import android.app.ComponentCaller;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
@@ -18,6 +19,7 @@ import java.lang.reflect.Method;
  *   so the framework attaches it with the stub's real token and window.
  * - callActivityOnCreate: swaps in the plugin context, resources, theme and original intent
  *   before the plugin's onCreate runs.
+ * - callActivityOnNewIntent: hands a running plugin activity the original intent, not the stub's.
  * Everything else delegates to the original instance, which the framework initialized.
  */
 final class GuestInstrumentation extends Instrumentation {
@@ -53,6 +55,17 @@ final class GuestInstrumentation extends Instrumentation {
         runtime.prepareActivity(activity, icicle);
         base.callActivityOnCreate(activity, icicle, persistentState);
         GuestWindowStyle.afterCreate(activity);
+    }
+
+    @Override
+    public void callActivityOnNewIntent(Activity activity, Intent intent) {
+        base.callActivityOnNewIntent(activity, runtime.originalIntent(activity, intent));
+    }
+
+    /** What API 35 and later call. */
+    @Override
+    public void callActivityOnNewIntent(Activity activity, Intent intent, ComponentCaller caller) {
+        base.callActivityOnNewIntent(activity, runtime.originalIntent(activity, intent), caller);
     }
 
     @Override

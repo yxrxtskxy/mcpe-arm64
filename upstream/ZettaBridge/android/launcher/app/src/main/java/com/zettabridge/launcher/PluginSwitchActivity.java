@@ -21,15 +21,22 @@ import android.widget.Toast;
  */
 public class PluginSwitchActivity extends Activity {
     private static final String EXTRA_PACKAGE = "zb.package";
+    private static final String EXTRA_OPEN = "zb.open";
     private static final int WAIT_STEPS = 40;
     private static final long WAIT_STEP_MS = 50;
 
     static Intent intent(Context context, String packageName) {
+        return intent(context, packageName, null);
+    }
+
+    /** {@code open}: a file for the plugin to open, or null (OpenedFileProvider). */
+    static Intent intent(Context context, String packageName, Uri open) {
         return new Intent(Intent.ACTION_MAIN)
                 .setClass(context, PluginSwitchActivity.class)
                 // Distinct per plugin, so Android never mistakes one launch for another.
                 .setData(Uri.parse("zbplugin://" + packageName))
                 .putExtra(EXTRA_PACKAGE, packageName)
+                .putExtra(EXTRA_OPEN, open)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
     }
 
@@ -69,7 +76,8 @@ public class PluginSwitchActivity extends Activity {
     }
 
     private void startGuest(String packageName, boolean clearTask) {
-        startActivity(GuestLaunchActivity.intent(this, packageName, clearTask));
+        Uri open = getIntent().getParcelableExtra(EXTRA_OPEN);
+        startActivity(GuestLaunchActivity.intent(this, packageName, clearTask, open));
         finish();
     }
 }

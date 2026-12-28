@@ -41,6 +41,13 @@ picked file by its own path. After each import, `GamePatches.java` changes two i
 `libminecraftpe.so`, so the skin picker no longer asks. The change is only applied if the
 function's bytes match this build of the game exactly.
 
+**Opening worlds and packs.** The app offers to open `.mcworld`, `.mcpack`, `.mcaddon` and
+`.mctemplate` files from file managers, browsers and chats. The game's own manifest has filters for
+them, but Android only reads the app's. `OpenFileActivity` copies the file, which the other app
+lends to it alone, and starts the game or brings it back; the game gets a VIEW intent for the copy
+(`OpenedFileProvider`). Files whose URI holds no name, as from the system's file picker, are offered
+by the type `application/octet-stream`, and the activity then checks the name.
+
 **Even movement.** `Timer::advanceTime` moves the game on by a clock in whole milliseconds, read
 whenever the CPU gets there, while the display shows the frames exactly one refresh apart. The
 camera therefore moved too far or not far enough in most frames, on the phones the game was made
@@ -106,6 +113,8 @@ In `upstream/ZettaBridge`.
     access" when the host declares `MANAGE_EXTERNAL_STORAGE`. `StorageAccessActivity` opens its
     settings page and returns the user's answer. The plugin context reports both permissions as
     granted while access is allowed.
+  - A stub's new intent is unwrapped for a running plugin activity (`callActivityOnNewIntent`), so
+    that a running game gets a file to open.
   - Image picks (`ACTION_PICK` on images) open the system file picker through `ImagePickActivity`.
     The result is a private copy whose MediaStore `_data` column is a readable path
     (`PickedImageProvider`). Old apps open that path themselves. Under scoped storage the original
