@@ -11,6 +11,7 @@ add_library(zbcore STATIC
     src/android/host_native_window.cpp
     src/android/host_configuration.cpp
     src/android/host_input.cpp
+    src/android/mouse_input.cpp
     src/android/host_native_activity.cpp
     src/android/host_sensors.cpp
     src/android/host_platform_compat.cpp

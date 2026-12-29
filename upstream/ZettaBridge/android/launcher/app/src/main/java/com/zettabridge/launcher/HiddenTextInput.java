@@ -23,6 +23,9 @@ import java.lang.reflect.Field;
  * request when the box is not laid out or its window has no focus yet, as on a slower or busier
  * phone, and the game never asks again. This asks until the keyboard is there. A popup that gets no
  * focus at all off screen is moved to the screen's corner, one pixel large.
+ *
+ * The box was made for a finger. While a mouse is there, clicks beside it are handled for it as well
+ * (letClicksThrough).
  */
 final class HiddenTextInput implements ViewTreeObserver.OnGlobalLayoutListener, Runnable {
     private static final String TAG = "zb-launcher";
@@ -76,6 +79,19 @@ final class HiddenTextInput implements ViewTreeObserver.OnGlobalLayoutListener, 
         checks = 0;
         moved = false;
         handler.postDelayed(this, FIRST_CHECK_MS);
+        if (MouseCapture.mouseConnected()) letClicksThrough(popup);
+    }
+
+    /**
+     * The popup takes every touch and click on the screen and goes back at the first. That suits a
+     * finger, which first closes the keyboard; with a mouse the game closes the whole chat, and what
+     * was typed is lost. The keys stay with the popup, clicks go where they point.
+     */
+    private static void letClicksThrough(PopupWindow popup) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+        popup.setTouchModal(false);
+        popup.setOutsideTouchable(false);
+        popup.update();
     }
 
     @Override

@@ -77,6 +77,52 @@ final class GamePatches {
         new Edit(0x96, hex("01ee100a")),
     };
 
+    // A real mouse. The game has the code for one, from its Windows version, and calls the platform's
+    // hideMousePointer when it takes the mouse to look around and showMousePointer when a menu
+    // opens; both are empty on Android, a `bx lr` each. They now tell the runtime, which returns to
+    // the caller itself (core/include/zb/mouse_input.h):
+    //   +0x00 svc #0x61                   hideMousePointer
+    //   +0x02 svc #0x62                   showMousePointer
+    // On the first switch from the mouse to touch or a gamepad the game also hides the pointer once
+    // for good, menu or not, to take the focus from it. getPointerFocus says it already has:
+    //   +0x04 movs r0, #1; (bx lr)
+    // The bytes that must match go on over the next, equally small functions.
+    private static final String POINTER_FUNCTION = "_ZN11AppPlatform16hideMousePointerEv";
+    private static final byte[] POINTER_ORIGINAL = hex("70477047007970470171704770470000014878447047");
+    private static final Edit[] POINTER_EDITS = {
+        new Edit(0x00, hex("61df62df0120")),
+    };
+
+    // The wheel turned one way only. A step is a char, negative for down, and the compiler for ARM,
+    // where char has no sign, dropped the branch for negative ones: every step selected the slot to
+    // the left. In MouseMapper::tick, with the step in r4:
+    //   +0xbc cmp r4, #0x80; ldr r0, [sp, #8]; it hs; addhs r0, #0xc
+    //         ldrd r5, r6, [r0, #0x30]    the actions for up, or for down 0xc further on
+    //         ldr r7, [sp, #0xc]; b +0xd8  the loop's test, in place of the one before the loop
+    //   +0xdc ldrsb.w r4, [r11, #9]       with its sign, for menus
+    //   +0x1a8 vcvt.f32.s32 s0, s0
+    private static final String WHEEL_FUNCTION = "_ZN11MouseMapper4tickER15InputEventQueue";
+    private static final byte[] WHEEL_ORIGINAL = hex(
+            "2de9f04f81b02ded048b84b00d46064600248cf498cd012840f0e0809fed738a"
+            + "9fed739acde9026524e000281cbf0568002d00f0cd806868b04240f0c9800220"
+            + "b5f9081000904ff0ff30e2b2012a019018bf0022039800238cf482cb2d68002d"
+            + "00f0b680bbf808006968040ac0b28142e5d0ade08cf46ccd83464ff0ff31bbf8"
+            + "080051fa80f1c6b2040a032912d20299c868012825d10020012c00904ff00100"
+            + "019018bf002403983146012223468cf45acc8de0b6b3042e40f08a80002c6bd0"
+            + "0298d0e90c56039fb54267d035f9021b384602228cf4aacbae42f7d19bf80940"
+            + "5ce0d1e90585304629465af42aca0f4658f8270000286bd0d0f800a0daf80480"
+            + "464592d0daf80090b9f1000f60d0d9f80480294640465af414ca5046ca46b942"
+            + "eed055e0dbf804004ff6ff71084210d1b0f5803f0dd29bf810100222dbf80000"
+            + "cde90021012102b2031403988cf406cd3ee0029a01b201ee101a001492ed010a"
+            + "b8eec11ab8eec00a11694843012181ee001a02ee100a022011ee102ab8eec22a"
+            + "00904ff0ff300190039882ee000a10ee103a8cf4e2cb1be00024039f00ee104a"
+            + "0397002c4ff00200b8ee400a");
+    private static final Edit[] WHEEL_EDITS = {
+        new Edit(0xbc, hex("802c029828bf0c30d0e90c56039f05e0")),
+        new Edit(0xdc, hex("9bf90940")),
+        new Edit(0x1a8, hex("b8eec00a")),
+    };
+
     private GamePatches() {}
 
     /** Bytes written at an offset into a function. */
@@ -94,6 +140,8 @@ final class GamePatches {
     static void apply(File libDir) {
         apply(libDir, "custom skin picker", SKIN_FUNCTION, SKIN_ORIGINAL, SKIN_EDITS);
         apply(libDir, "frame time", TIMER_FUNCTION, TIMER_ORIGINAL, TIMER_EDITS);
+        apply(libDir, "mouse wheel", WHEEL_FUNCTION, WHEEL_ORIGINAL, WHEEL_EDITS);
+        apply(libDir, "mouse pointer", POINTER_FUNCTION, POINTER_ORIGINAL, POINTER_EDITS);
     }
 
     private static void apply(File libDir, String what, String function, byte[] original, Edit[] edits) {

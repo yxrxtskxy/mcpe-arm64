@@ -37,6 +37,7 @@
 #include "zb/hitch_trace.h"
 #include "zb/initial_stack.h"
 #include "zb/log.h"
+#include "zb/mouse_input.h"
 #include "zb/host_egl.h"
 #include "zb/host_jni.h"
 #include "zb/runtime_report.h"
@@ -545,6 +546,10 @@ bool Process::dispatch_stop(GuestThread& thread, const Stop& stop) {
         }
         if (stop.swi == kFrameTimeSvc) {
             serve_frame_time(thread);
+            return true;
+        }
+        if (stop.swi == kHidePointerSvc || stop.swi == kShowPointerSvc) {
+            serve_pointer_visibility(thread, stop.swi == kHidePointerSvc);
             return true;
         }
         if (stop.swi == kHostReturnSwi) {

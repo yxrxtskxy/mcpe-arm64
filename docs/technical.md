@@ -55,6 +55,23 @@ for too. `GamePatches.java` points the function at the runtime's frame clock (`f
 which advances by whole refreshes and follows real time slowly. `setprop debug.zb.frame_clock 0`
 gives the game its own arithmetic back at the next start.
 
+**Mouse.** The game passes a mouse on as a finger: a click is a tap, and moving, the wheel and the
+other buttons are lost, on every Android phone. Its Windows version's code for a mouse is still in the
+library, so the runtime feeds that instead (`mouse_input.h`).
+- *Events.* A mouse's events are taken out of the input queue and handed to the game's own
+  `Mouse::feed`: positions in menus, movement in a world, three buttons and the wheel. Two fingers on
+  a touchpad turn the wheel from Android 12 on; older versions report them as a held left button.
+- *Capture.* The game calls `AppPlatform::hideMousePointer` when it takes the mouse to look around
+  and `showMousePointer` when a menu opens; both are empty on Android. `GamePatches.java` puts
+  `svc #0x61` and `svc #0x62` there, and the launcher captures the pointer in between
+  (`MouseCapture`, which asks again while Android refuses, and logs `mouse: pointer captured`). A
+  touchpad is not captured, as it would then report fingers. Its pointer stays visible, and when it
+  rests at an edge Android slides its bars in: at the top, looking up then pauses for some seconds.
+- *Wheel.* It turned one way only: the compiler dropped the code for negative steps, as `char` has no
+  sign on ARM. `GamePatches.java` restores it in `MouseMapper::tick`.
+- *Typing.* The game's hidden text box was made for a finger. With a mouse, clicks reach the chat behind
+  the box instead of closing it (`HiddenTextInput`).
+
 **Xbox Live sign-in.** Not complete yet, see Status. As far as it gets, it takes five things from the
 launcher:
 - *The game's own services* run in the `:guest` process (`PluginServices`). The Microsoft account
@@ -385,6 +402,11 @@ sh tools/wsl_build_host_x64.sh && sh tests/run_mcpe_dlopen.sh
     in every case.
   - Opening worlds and packs: Android offers the app for the four file types from Telegram, Files
     and Downloads, and not for images, zip, PDF or MP4 files.
+- Mouse: tested on the ROG Phone 8 with a virtual USB mouse (Android's `hid` command), not with a real
+  one. In a world: turning without end, breaking, placing, the wheel both ways. Also menus, clicks in
+  chat, touch and mouse in turn, unplugging with a button down, and leaving the app and coming back.
+  The touchpad code only ran in `mouse_input_test`. In the inventory a step of the wheel scrolls about
+  7 pixels.
 - The keyboard retry (`HiddenTextInput`) comes from reading the game's code. The fault was not
   reproduced on an affected phone.
 - First launch after each install or update spends a few seconds importing the bundled game; the

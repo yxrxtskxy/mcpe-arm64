@@ -107,6 +107,37 @@ std::optional<HostInput::Ready> HostInput::ready_on(std::uint64_t real_looper) {
     return std::nullopt;
 }
 
+void HostInput::set_mouse_sink(MouseSink sink) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    mouse_sink_ = std::move(sink);
+}
+
+bool HostInput::take_mouse_event(const void* event) {
+    MouseSink sink;
+    std::vector<MouseAction> actions;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!mouse_sink_ || !mouse_.translate(backend_, event, pointer_grabbed(), actions)) return false;
+        if (mouse_events_++ == 0) log("input: a mouse, handed to the game's own mouse code");
+        sink = mouse_sink_;
+    }
+    // Outside the lock: the sink runs guest code.
+    for (const MouseAction& action : actions) sink(action);
+    return true;
+}
+
+void HostInput::release_mouse_buttons() {
+    MouseSink sink;
+    std::vector<MouseAction> actions;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!mouse_sink_) return;
+        mouse_.release_buttons(actions);
+        sink = mouse_sink_;
+    }
+    for (const MouseAction& action : actions) sink(action);
+}
+
 bool HostInput::reject(const char* function, std::uint32_t handle) {
     std::uint64_t count;
     {
@@ -161,8 +192,13 @@ bool HostInput::handle_host_call(std::uint32_t index, GuestThread& thread) {
             regs[0] = static_cast<std::uint32_t>(-1);
             return reject("AInputQueue_getEvent output", regs[1]);
         }
+        if (take_button_release_request()) release_mouse_buttons();
         std::int32_t status = 0;
         void* event = backend_.queue_get_event(queue, status);
+        while (event != nullptr && take_mouse_event(event)) {
+            backend_.queue_finish_event(queue, event, 1);
+            event = backend_.queue_get_event(queue, status);
+        }
         std::uint32_t handle = 0;
         if (event != nullptr) {
             handle = events_.add(from_pointer(event));

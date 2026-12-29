@@ -43,6 +43,8 @@ To update, install the new APK over the old one. Your worlds are kept.
   when Android asks.
 - **Worlds and packs:** open a `.mcworld`, `.mcpack`, `.mcaddon` or `.mctemplate` file in your file
   manager, browser or chat and choose Minecraft PE.
+- **Mouse:** connect one over USB or Bluetooth. It works better than a touchpad, whose pointer stays on
+  the screen.
 - **Xbox Live sign-in** doesn't work yet: the Microsoft login does, but Xbox Live then refuses a step
   that this version of the game does the old way.
 - **Custom skins:** *Choose New Skin* opens the file picker. Pick a 64×32 or 64×64 PNG.

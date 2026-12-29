@@ -11,6 +11,7 @@
 #include "zb/input_backend.h"
 #include "zb/jni_handles.h"
 #include "zb/library_runtime.h"
+#include "zb/mouse_input.h"
 
 namespace zb {
 
@@ -50,6 +51,11 @@ public:
     // The host queue behind a handle, for the glue; nullptr when the handle is not live.
     void* queue_for(std::uint32_t handle) const;
 
+    // From here on a mouse's events do not reach the guest's queue: what they mean goes to `sink`, on
+    // the guest thread that asked for the next event (mouse_input.h). Any thread.
+    using MouseSink = std::function<void(const MouseAction& action)>;
+    void set_mouse_sink(MouseSink sink);
+
     // What an attached queue reports to the looper it was attached to.
     struct Ready {
         std::int32_t ident = 0;
@@ -65,6 +71,9 @@ private:
     const void* live_event(std::uint32_t handle) const;
     void* live_queue(std::uint32_t handle) const;
     void report_queue_state();
+    // True if the event was a mouse's and went to the sink; the caller finishes it.
+    bool take_mouse_event(const void* event);
+    void release_mouse_buttons();
     // Records the rejection and answers the call with zero. Always returns true: the call was
     // served, and the guest sees what a real device returns for an event it no longer owns.
     bool reject(const char* function, std::uint32_t handle);
@@ -80,6 +89,9 @@ private:
     // outstanding events with it instead of leaving handles that point at freed memory.
     std::unordered_map<std::uint32_t, std::uint32_t> live_events_;
     std::string first_rejection_;
+    MouseSink mouse_sink_;
+    MouseTranslator mouse_;
+    std::size_t mouse_events_ = 0;
     struct Attachment {
         std::uint64_t real_looper = 0;
         std::int32_t ident = 0;

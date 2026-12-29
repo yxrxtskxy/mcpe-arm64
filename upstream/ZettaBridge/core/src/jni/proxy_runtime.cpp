@@ -16,6 +16,7 @@
 #include "zb/host_jni.h"
 #include "zb/library_protocol.h"
 #include "zb/log.h"
+#include "zb/mouse_input.h"
 #include "zb/native_activity_hostcalls.h"
 #include "zb/runtime_report.h"
 
@@ -578,6 +579,7 @@ bool GuestJniEngine::create_native_activity(JniBackend::Env env, std::uint64_t a
         error = "the guest library exports no ANativeActivity_onCreate: " + error;
         return false;
     }
+    connect_mouse(env, guest_library);
     description.guest_vm = host_jni_->guest_java_vm();
     // The activity object is held for the life of the activity: the guest keeps the jobject in
     // its own structure and calls Java through it long after this returns.
@@ -593,6 +595,33 @@ bool GuestJniEngine::create_native_activity(JniBackend::Env env, std::uint64_t a
     if (!guest) return false;
     native_activity_platform_->attach(activity, *guest);
     return true;
+}
+
+void GuestJniEngine::connect_mouse(JniBackend::Env env, std::uint32_t guest_library) {
+    if (host_input_ == nullptr) return;
+    std::string error;
+    // static void Mouse::feed(char button, char state, short x, short y, short dx, short dy)
+    const std::uint32_t feed = host_jni_->find_symbol_on_current(env, guest_library, "_ZN5Mouse4feedEccssss", error);
+    if (feed == 0) return;
+    const std::uint32_t hide = host_jni_->find_symbol_on_current(env, guest_library,
+                                                                 "_ZN11AppPlatform16hideMousePointerEv", error);
+    const std::uint8_t* code = hide != 0 ? runtime_->memory().host_ptr(hide & ~1u, 2, kPageRead) : nullptr;
+    std::uint16_t instruction = 0;
+    if (code != nullptr) std::memcpy(&instruction, code, sizeof instruction);
+    if (instruction != kHidePointerInstruction) {
+        log("mouse: the game is not patched for one, clicks stay taps");
+        return;
+    }
+    LibraryRuntime* runtime = runtime_;
+    host_input_->set_mouse_sink([runtime, feed](const MouseAction& action) {
+        const auto word = [](std::int16_t value) { return static_cast<std::uint32_t>(static_cast<std::int32_t>(value)); };
+        GuestCall call;
+        call.regs = {static_cast<std::uint8_t>(action.button), static_cast<std::uint8_t>(action.state), word(action.x),
+                     word(action.y)};
+        call.stack = {word(action.dx), word(action.dy)};
+        runtime->call_on_current(feed, call);
+    });
+    log("mouse: connected to the game's own mouse code");
 }
 
 void GuestJniEngine::add_path_alias(const std::string& guest_prefix, const std::string& host_prefix, bool java) {

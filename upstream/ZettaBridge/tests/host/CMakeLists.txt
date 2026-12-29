@@ -17,6 +17,7 @@ set(ZB_HOST_TESTS
     jni_handles_test
     jni_mangle_test
     jni_shorty_test
+    mouse_input_test
     native_activity_test
     native_thunk_test
     path_translation_test

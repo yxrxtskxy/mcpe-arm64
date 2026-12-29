@@ -132,4 +132,16 @@ public final class ZBridge {
 
     /** The display's refresh rate in Hz, for the frame clock; 0 when unknown. Any thread, any time. */
     public static native void setDisplayRefreshRate(float hz);
+
+    /** Told when a patched game takes the mouse pointer to look around, and when it gives it back. */
+    public interface PointerListener {
+        /** On the game's thread, which must not wait for anything here. */
+        void onPointerGrabbed(boolean grabbed);
+    }
+
+    /** One listener, for the life of the process. */
+    public static native void setPointerListener(PointerListener listener);
+
+    /** The last mouse was disconnected, perhaps with a button down. Any thread. */
+    public static native void releaseMouseButtons();
 }

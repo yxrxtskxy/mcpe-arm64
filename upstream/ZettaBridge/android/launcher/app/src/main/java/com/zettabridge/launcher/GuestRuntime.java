@@ -291,6 +291,7 @@ final class GuestRuntime {
         if (p.record != null && p.record.isTranslated()) {
             DisplayRate.follow(activity);
             HiddenTextInput.attach(activity);
+            MouseCapture.attach(activity);
         }
     }
 

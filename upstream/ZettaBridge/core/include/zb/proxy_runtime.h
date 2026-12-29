@@ -235,6 +235,8 @@ private:
     // helper's arguments. Always served; a call the platform cannot forward is reported as
     // unimplemented, like any other missing host call.
     void serve_native_activity_call(std::uint32_t index, GuestThread& thread);
+    // Hands a mouse to a game that has code for one and the launcher's patches (mouse_input.h).
+    void connect_mouse(JniBackend::Env env, std::uint32_t guest_library);
 
     LibraryRuntime* runtime_;
     HostJni* host_jni_;

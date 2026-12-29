@@ -10,6 +10,7 @@
 #include "zb/elf_fixups.h"
 #include "zb/frame_clock.h"
 #include "zb/log.h"
+#include "zb/mouse_input.h"
 #include "zb/runtime_report.h"
 #include "zb/zbridge.h"
 
@@ -234,6 +235,36 @@ JNIEXPORT void JNICALL Java_com_zettabridge_core_ZBridge_setGlDiagnostics(JNIEnv
 // static native void setDisplayRefreshRate(float hz)
 JNIEXPORT void JNICALL Java_com_zettabridge_core_ZBridge_setDisplayRefreshRate(JNIEnv*, jclass, jfloat hz) {
     zb::set_display_refresh_rate(hz);
+}
+
+// static native void setPointerListener(PointerListener listener)
+JNIEXPORT void JNICALL Java_com_zettabridge_core_ZBridge_setPointerListener(JNIEnv* env, jclass, jobject listener) {
+    JavaVM* vm = nullptr;
+    if (listener == nullptr || env->GetJavaVM(&vm) != JNI_OK) return;
+    jclass type = env->GetObjectClass(listener);
+    const jmethodID method = env->GetMethodID(type, "onPointerGrabbed", "(Z)V");
+    env->DeleteLocalRef(type);
+    if (method == nullptr) return;  // NoSuchMethodError pending
+    // Kept for the life of the process, like the listener: there is one.
+    const jobject target = env->NewGlobalRef(listener);
+    zb::set_pointer_listener([vm, target, method](bool grabbed) {
+        JNIEnv* current = nullptr;
+        const bool attached = vm->GetEnv(reinterpret_cast<void**>(&current), JNI_VERSION_1_6) == JNI_OK;
+        if (!attached && vm->AttachCurrentThread(&current, nullptr) != JNI_OK) return;
+        if (!current->ExceptionCheck()) {  // one the guest has yet to see
+            current->CallVoidMethod(target, method, static_cast<jboolean>(grabbed));
+            if (current->ExceptionCheck()) {
+                current->ExceptionDescribe();
+                current->ExceptionClear();
+            }
+        }
+        if (!attached) vm->DetachCurrentThread();
+    });
+}
+
+// static native void releaseMouseButtons()
+JNIEXPORT void JNICALL Java_com_zettabridge_core_ZBridge_releaseMouseButtons(JNIEnv*, jclass) {
+    zb::request_button_release();
 }
 
 }  // extern "C"

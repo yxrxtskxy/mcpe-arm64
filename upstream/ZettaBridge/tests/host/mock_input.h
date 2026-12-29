@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,15 @@ public:
         std::int32_t device = 7;
         float x = 1.5f;
         std::int64_t event_time = 0x1234'5678'9abcLL;
+        // Motion events only.
+        float y = 0;
+        std::int32_t source = 0;
+        std::int32_t action = 0;
+        std::int32_t buttons = 0;
+        std::int32_t classification = 0;
+        std::int32_t flags = 0;
+        std::map<std::int32_t, float> axes;
+        std::vector<Event> history;
     };
 
     void queue_event(Event event) { pending_.push_back(event); }
@@ -72,6 +82,28 @@ public:
     float AMotionEvent_getX(const void* motion_event, std::size_t pointer_index) override {
         return at(motion_event).x + static_cast<float>(pointer_index);
     }
+    float AMotionEvent_getY(const void* motion_event, std::size_t) override { return at(motion_event).y; }
+    std::int32_t AInputEvent_getSource(const void* event) override { return at(event).source; }
+    std::int32_t AMotionEvent_getClassification(const void* motion_event) override {
+        return at(motion_event).classification;
+    }
+    std::int32_t AMotionEvent_getFlags(const void* motion_event) override { return at(motion_event).flags; }
+    std::int32_t AMotionEvent_getAction(const void* motion_event) override { return at(motion_event).action; }
+    std::int32_t AMotionEvent_getButtonState(const void* motion_event) override { return at(motion_event).buttons; }
+    float AMotionEvent_getAxisValue(const void* motion_event, std::int32_t axis, std::size_t) override {
+        return axis_of(at(motion_event), axis);
+    }
+    std::size_t AMotionEvent_getHistorySize(const void* motion_event) override { return at(motion_event).history.size(); }
+    float AMotionEvent_getHistoricalX(const void* motion_event, std::size_t, std::size_t index) override {
+        return at(motion_event).history[index].x;
+    }
+    float AMotionEvent_getHistoricalY(const void* motion_event, std::size_t, std::size_t index) override {
+        return at(motion_event).history[index].y;
+    }
+    float AMotionEvent_getHistoricalAxisValue(const void* motion_event, std::int32_t axis, std::size_t,
+                                              std::size_t index) override {
+        return axis_of(at(motion_event).history[index], axis);
+    }
     std::int64_t AMotionEvent_getEventTime(const void* motion_event) override {
         return at(motion_event).event_time;
     }
@@ -86,6 +118,10 @@ public:
     bool attached = false;
 
 private:
+    static float axis_of(const Event& event, std::int32_t axis) {
+        const auto value = event.axes.find(axis);
+        return value != event.axes.end() ? value->second : 0;
+    }
     const Event& at(const void* event) const { return *static_cast<const Event*>(event); }
 
     int queue_object_ = 0;
