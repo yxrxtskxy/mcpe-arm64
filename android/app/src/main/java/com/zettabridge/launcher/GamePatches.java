@@ -145,6 +145,27 @@ final class GamePatches {
         new Edit(0x20, hex("0020607403e0")),
     };
 
+    // Leaving while it loads. Loading keeps the game's thread busy for 5 to 6 seconds here, and the
+    // game's onPause makes Android's main thread wait until that thread has seen the pause. Android
+    // gives an app 5 seconds to notice that it lost the focus, so Home during the load ended in
+    // "Minecraft PE isn't responding". The game's thread gets the pause through the same queue as
+    // all the rest, in order, so onPause no longer waits; onStop and the end of the window, which
+    // come right after it, still do. onPause has no symbol: it is 0x33c after ANativeActivity_onCreate.
+    //   +0x44 b +0x58                     in place of beq: past the wait, to the unlock
+    private static final String PAUSE_FUNCTION = "ANativeActivity_onCreate";
+    private static final int PAUSE_START = 0x33c;
+    private static final byte[] PAUSE_ORIGINAL = hex(
+            "70b582b0c66906f140042046def784e4"
+            + "f06c0d218df807100df107010122dff7"
+            + "38e101280cd0def756e50068def758e5"
+            + "0c4903460c4a062079447a44def7c0e4"
+            + "b06b0d2808d006f1440528462146dff7"
+            + "1ae1b06b0d28f8d1204602b0bde87040"
+            + "52f0f2bc");
+    private static final Edit[] PAUSE_EDITS = {
+        new Edit(0x44, hex("08e0")),
+    };
+
     private GamePatches() {}
 
     /** Bytes written at an offset into a function. */
@@ -165,19 +186,26 @@ final class GamePatches {
         apply(libDir, "mouse wheel", WHEEL_FUNCTION, WHEEL_ORIGINAL, WHEEL_EDITS);
         apply(libDir, "mouse pointer", POINTER_FUNCTION, POINTER_ORIGINAL, POINTER_EDITS);
         apply(libDir, "window gone during start", WINDOW_FUNCTION, WINDOW_ORIGINAL, WINDOW_EDITS);
+        apply(libDir, "pause during start", PAUSE_FUNCTION, PAUSE_START, PAUSE_ORIGINAL, PAUSE_EDITS);
     }
 
     private static void apply(File libDir, String what, String function, byte[] original, Edit[] edits) {
+        apply(libDir, what, function, 0, original, edits);
+    }
+
+    /** The same for code that starts some bytes after a symbol. */
+    private static void apply(File libDir, String what, String function, int start, byte[] original, Edit[] edits) {
         File library = new File(libDir, LIBRARY);
         try {
-            Log.i(TAG, what + ": " + patch(library, function, original, edits));
+            Log.i(TAG, what + ": " + patch(library, function, start, original, edits));
         } catch (IOException | RuntimeException e) {
             Log.w(TAG, what + ": cannot patch " + library, e);
         }
     }
 
-    /** Applies edits to a function when its bytes start with expected. */
-    private static String patch(File library, String function, byte[] expected, Edit[] edits) throws IOException {
+    /** Applies edits to the code start bytes after a function's symbol when its bytes are expected. */
+    private static String patch(File library, String function, int start, byte[] expected, Edit[] edits)
+            throws IOException {
         byte[] patched = expected.clone();
         for (Edit edit : edits) System.arraycopy(edit.bytes, 0, patched, edit.offset, edit.bytes.length);
         // Imported libraries are read-only (PluginFiles.extractLibraries).
@@ -185,8 +213,9 @@ final class GamePatches {
         try (RandomAccessFile file = new RandomAccessFile(library, "rw")) {
             MappedByteBuffer elf = file.getChannel().map(FileChannel.MapMode.READ_WRITE, 0, file.length());
             elf.order(ByteOrder.LITTLE_ENDIAN);
-            int at = symbolOffset(elf, function);
-            if (at < 0 || at + expected.length > elf.limit()) return function + " not found, unchanged";
+            int symbol = symbolOffset(elf, function);
+            int at = symbol + start;
+            if (symbol < 0 || at + expected.length > elf.limit()) return function + " not found, unchanged";
             boolean isOriginal = true;
             boolean isPatched = true;
             for (int i = 0; i < expected.length; i++) {

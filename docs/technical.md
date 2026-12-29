@@ -79,11 +79,15 @@ Windows version's code for a mouse is still in the library, so the runtime feeds
 - In menus the game knows only Enter and Esc from a keyboard: its key table for Android turns the
   arrows into W, A, S and D, and has no Tab.
 
-**Leaving while it starts.** A window that comes before the game object exists is only noted, and the
-display is started for it once the object is there. The note stayed when the window went away in
-between, by Home or behind the lock screen. The game then started the display without a window, got no
-GL and called a GL function that was not loaded. The code would do the same on a 32-bit phone; here
-that moment lasts about half a second. `engine_term_display` now clears the note (`GamePatches.java`).
+**Leaving while it starts.** Two faults in the game's start, both fixed in `GamePatches.java`:
+- *A crash.* A window that comes before the game object exists is only noted, and the display is
+  started for it once the object is there. The note stayed when the window went away in between, by
+  Home or behind the lock screen. The game then started the display without a window, got no GL and
+  called a GL function that was not loaded. The code would do the same on a 32-bit phone; here that
+  moment lasts about half a second. `engine_term_display` now clears the note.
+- *"Minecraft PE isn't responding".* Loading keeps the game's thread busy for 5 to 6 seconds, and
+  `onPause` made Android's main thread wait for it. Android gives an app 5 seconds to notice that it
+  lost the focus. `onPause` no longer waits; `onStop` and the end of the window still do.
 
 **Xbox Live sign-in.** Not complete yet, see Status. As far as it gets, it takes five things from the
 launcher:
@@ -422,9 +426,9 @@ sh tools/wsl_build_host_x64.sh && sh tests/run_mcpe_dlopen.sh
   in `mouse_input_test`. In the inventory a step of the wheel scrolls about 7 pixels, and E does not
   close it, only Esc.
 - Leaving while it starts: on the ROG Phone 8, Home at every 0.2 s of the first 6 seconds and back,
-  and starts behind the lock screen, without a crash. Before, Home from 2.2 to 2.6 s and starts behind
-  the lock screen with the screen on crashed. A game started that way went on loading after the phone
-  was unlocked; it was closed before its menu came up.
+  and starts behind the lock screen, without a crash or an "isn't responding". Before, Home from 2.2
+  to 2.6 s and starts behind the lock screen with the screen on crashed. A game started that way went
+  on loading after the phone was unlocked; it was closed before its menu came up.
 - The keyboard retry (`HiddenTextInput`) comes from reading the game's code. The fault was not
   reproduced on an affected phone.
 - First launch after each install or update spends a few seconds importing the bundled game; the
