@@ -1,5 +1,6 @@
 // A mouse's events leave the guest's input queue and arrive as the game's own mouse actions:
-// positions in menus, movement while the game holds the pointer, every button and the wheel.
+// positions in menus, movement while the game holds the pointer, every button and the wheel. And the
+// keys of a keyboard that counts as a gamepad too are a keyboard's.
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -214,6 +215,22 @@ void test_queue() {
     CHECK(fed == Actions({{1, 0, 1, 2, 0, 0}}));
     CHECK(next_source() == -1);
     CHECK(fed.size() == 1);
+
+    // A keyboard with a gamepad's buttons: its letters are a keyboard's, its buttons a gamepad's.
+    constexpr std::int32_t kGamepad = 0x401, kKeyW = 51, kKeyUp = 19, kButtonA = 96;
+    const auto source_of_key = [&](std::int32_t source, std::int32_t key_code) {
+        Event event;
+        event.source = source;
+        event.key_code = key_code;
+        backend.queue_event(event);
+        return next_source();
+    };
+    CHECK(source_of_key(kKeyboard | kGamepad, kKeyW) == kKeyboard);
+    CHECK(source_of_key(kKeyboard | kGamepad | 0x201, kKeyW) == (kKeyboard | 0x201));
+    CHECK(source_of_key(kKeyboard | kGamepad, kKeyUp) == (kKeyboard | kGamepad));
+    CHECK(source_of_key(kKeyboard | kGamepad, kButtonA) == (kKeyboard | kGamepad));
+    CHECK(source_of_key(kKeyboard, kKeyW) == kKeyboard);
+    CHECK(source_of_key(0x1000010, kKeyW) == 0x1000010);
 }
 
 void test_pointer() {

@@ -17,6 +17,7 @@ public:
         std::int32_t device = 7;
         float x = 1.5f;
         std::int64_t event_time = 0x1234'5678'9abcLL;
+        std::int32_t key_code = 0;  // key events only
         // Motion events only.
         float y = 0;
         std::int32_t source = 0;
@@ -84,6 +85,7 @@ public:
     }
     float AMotionEvent_getY(const void* motion_event, std::size_t) override { return at(motion_event).y; }
     std::int32_t AInputEvent_getSource(const void* event) override { return at(event).source; }
+    std::int32_t AKeyEvent_getKeyCode(const void* key_event) override { return at(key_event).key_code; }
     std::int32_t AMotionEvent_getClassification(const void* motion_event) override {
         return at(motion_event).classification;
     }

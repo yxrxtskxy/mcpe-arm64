@@ -19,6 +19,19 @@ inline std::uint64_t from_pointer(const void* value) {
     return static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(value));
 }
 
+// android/input.h and keycodes.h, which the host build does not have.
+constexpr std::int32_t kTypeKey = 1;
+constexpr std::int32_t kSourceKeyboard = 0x101;
+constexpr std::int32_t kSourceGamepad = 0x401;
+
+// The buttons of a gamepad, and the keys one may have besides.
+bool is_gamepad_key(std::int32_t key) {
+    return (key >= 19 && key <= 23)          // the d-pad
+           || (key >= 96 && key <= 110)      // BUTTON_A to BUTTON_MODE
+           || (key >= 188 && key <= 203)     // BUTTON_1 to BUTTON_16
+           || key == 4 || key == 82;         // back, menu
+}
+
 }  // namespace
 
 std::uint32_t HostInput::add_queue(void* queue) {
@@ -138,6 +151,17 @@ void HostInput::release_mouse_buttons() {
     for (const MouseAction& action : actions) sink(action);
 }
 
+std::int32_t HostInput::source_of(const void* event) {
+    const std::int32_t source = backend_.AInputEvent_getSource(event);
+    // Android gives a key all the sources of its device, and some keyboards count as a gamepad too,
+    // for a few extra buttons. Minecraft PE takes every key of a gamepad for one of its buttons, so
+    // on such a keyboard no letter did anything.
+    constexpr std::int32_t kBoth = kSourceKeyboard | kSourceGamepad;
+    if ((source & kBoth) != kBoth || backend_.AInputEvent_getType(event) != kTypeKey) return source;
+    if (is_gamepad_key(backend_.AKeyEvent_getKeyCode(event))) return source;
+    return source & ~(kSourceGamepad & ~kSourceKeyboard);
+}
+
 bool HostInput::reject(const char* function, std::uint32_t handle) {
     std::uint64_t count;
     {
@@ -175,6 +199,12 @@ bool HostInput::reject(const char* function, std::uint32_t handle) {
 bool HostInput::handle_host_call(std::uint32_t index, GuestThread& thread) {
     if (index < ZB_INPUT_HC_FIRST || index > ZB_INPUT_HC_LAST) return false;
     auto& regs = thread.regs();
+    if (index == ZB_INPUT_HC_AInputEvent_getSource) {
+        if (const void* event = live_event(regs[0])) {
+            regs[0] = static_cast<std::uint32_t>(source_of(event));
+            return true;
+        }
+    }
     switch (index) {
     case ZB_INPUT_HC_AInputQueue_hasEvents: {
         void* queue = live_queue(regs[0]);

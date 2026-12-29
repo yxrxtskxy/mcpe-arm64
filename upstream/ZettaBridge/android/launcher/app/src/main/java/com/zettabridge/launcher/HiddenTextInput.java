@@ -6,14 +6,19 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.InputDevice;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.PopupWindow;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 
 /**
  * Opens the soft keyboard for Minecraft PE's hidden text box when the game's own attempt fails.
@@ -24,13 +29,15 @@ import java.lang.reflect.Field;
  * phone, and the game never asks again. This asks until the keyboard is there. A popup that gets no
  * focus at all off screen is moved to the screen's corner, one pixel large.
  *
- * The box was made for a finger. While a mouse is there, clicks beside it are handled for it as well
- * (letClicksThrough).
+ * The box was made for a soft keyboard and a finger. While a hardware keyboard or a mouse is there,
+ * Enter, Esc and clicks beside the box are handled for it as well (followKeyboard, letClicksThrough).
  */
 final class HiddenTextInput implements ViewTreeObserver.OnGlobalLayoutListener, Runnable {
     private static final String TAG = "zb-launcher";
     private static final String POPUP_FIELD = "mHiddenTextInputDialog";
     private static final String BOX_FIELD = "textInputWidget";
+    private static final String BOX_WATCHER_FIELD = "_mcpeKeyWatcher";
+    private static final String BACK_METHOD = "nativeBackPressed";
 
     /** After the game's own attempt, so that a phone where it works sees no difference. */
     private static final long FIRST_CHECK_MS = 350;
@@ -79,7 +86,88 @@ final class HiddenTextInput implements ViewTreeObserver.OnGlobalLayoutListener, 
         checks = 0;
         moved = false;
         handler.postDelayed(this, FIRST_CHECK_MS);
+        if (keyboardConnected()) followKeyboard(popup, (EditText) get(boxField));
         if (MouseCapture.mouseConnected()) letClicksThrough(popup);
+    }
+
+    private static boolean keyboardConnected() {
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (device != null && !device.isVirtual()
+                    && device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Enter: from Android 14 a TextView reports the key to the game when it goes down and again when
+     * it goes up, before that not at all. Now once.
+     *
+     * Esc: Android 13 and later close the popup without a word, and the game goes on as if it were
+     * open; before that nothing happens. Now it is the same as Back.
+     */
+    private void followKeyboard(PopupWindow popup, EditText box) {
+        if (box == null) return;
+        boolean[] gameKnows = {false};
+        boolean escape = watchDismissal(popup, box, gameKnows);
+        box.setOnKeyListener((view, key, event) -> {
+            if (key == KeyEvent.KEYCODE_ESCAPE && escape) {
+                if (event.getAction() == KeyEvent.ACTION_UP) popup.dismiss();
+                return true;
+            }
+            if (key != KeyEvent.KEYCODE_ENTER && key != KeyEvent.KEYCODE_NUMPAD_ENTER) return false;
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                box.onEditorAction(EditorInfo.IME_ACTION_NEXT);  // what the game takes for Enter
+            }
+            return true;
+        });
+    }
+
+    /**
+     * Sends the game a Back when the popup closes and neither the game nor its own two ways of
+     * noticing had to do with it: the Back key, and a touch beside the popup.
+     */
+    private boolean watchDismissal(PopupWindow popup, EditText box, boolean[] gameKnows) {
+        try {
+            Field watcherField = box.getClass().getDeclaredField(BOX_WATCHER_FIELD);
+            watcherField.setAccessible(true);
+            Object watcher = watcherField.get(box);
+            if (watcher == null) return false;
+            Class<?> type = watcherField.getType();
+            watcherField.set(box, Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (proxy, method, args) -> {
+                if (method.getName().equals("onBackKeyPressed")) gameKnows[0] = true;
+                try {
+                    return method.invoke(watcher, args);
+                } catch (InvocationTargetException e) {
+                    throw e.getCause();
+                }
+            }));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Log.w(TAG, "text input: Esc stays as it is", e);
+            return false;
+        }
+        popup.setTouchInterceptor((view, event) -> {  // the game's own does the same on every event
+            gameKnows[0] = true;
+            back();
+            return false;
+        });
+        popup.setOnDismissListener(() -> handler.post(() -> {
+            // The game forgets a popup as soon as it has closed it.
+            if (!gameKnows[0] && popup() == popup) back();
+        }));
+        return true;
+    }
+
+    private void back() {
+        try {
+            java.lang.reflect.Method method = activity.getClass().getDeclaredMethod(BACK_METHOD);
+            method.setAccessible(true);
+            method.invoke(activity);
+        } catch (ReflectiveOperationException e) {
+            Log.w(TAG, "text input: cannot go back", e);
+        }
     }
 
     /**

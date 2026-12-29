@@ -74,6 +74,8 @@ private:
     // True if the event was a mouse's and went to the sink; the caller finishes it.
     bool take_mouse_event(const void* event);
     void release_mouse_buttons();
+    // AInputEvent_getSource as the guest's Android would have answered it.
+    std::int32_t source_of(const void* event);
     // Records the rejection and answers the call with zero. Always returns true: the call was
     // served, and the guest sees what a real device returns for an event it no longer owns.
     bool reject(const char* function, std::uint32_t handle);
