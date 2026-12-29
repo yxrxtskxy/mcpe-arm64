@@ -123,6 +123,28 @@ final class GamePatches {
         new Edit(0x1a8, hex("b8eec00a")),
     };
 
+    // Leaving the game while it starts. A window that comes before the game object exists is only
+    // noted (MC_ENGINE +0x11), and the display is started for it once the object is there. The note
+    // stayed when that window went away in between: Home or a locked screen at that moment made the
+    // game start the display without a window, get no GL and call a GL function that was not loaded,
+    // on the phones it was made for too. engine_term_display now clears the note. Without a GL
+    // context, which is always so before the object exists, it did no more than log a line there:
+    //   +0x20 movs r0, #0; strb r0, [r4, #0x11]
+    //   +0x24 b +0x2e                     the rest of the function
+    // The next window finds the object and starts the display as usual.
+    private static final String WINDOW_FUNCTION = "_Z19engine_term_displayP9MC_ENGINE";
+    private static final byte[] WINDOW_ORIGINAL = hex(
+            "10b518490446184a052079447a44e6f7"
+            + "9ae7a06920b115487844e6f778e206e0"
+            + "13490520134a79447a44e6f78ce76069"
+            + "98b1002100220023e7f792e0a1690029"
+            + "1cbf6069e7f792e0e16900291cbf6069"
+            + "e7f792e06069e7f796e00020c4e90500"
+            + "e06110bd");
+    private static final Edit[] WINDOW_EDITS = {
+        new Edit(0x20, hex("0020607403e0")),
+    };
+
     private GamePatches() {}
 
     /** Bytes written at an offset into a function. */
@@ -142,6 +164,7 @@ final class GamePatches {
         apply(libDir, "frame time", TIMER_FUNCTION, TIMER_ORIGINAL, TIMER_EDITS);
         apply(libDir, "mouse wheel", WHEEL_FUNCTION, WHEEL_ORIGINAL, WHEEL_EDITS);
         apply(libDir, "mouse pointer", POINTER_FUNCTION, POINTER_ORIGINAL, POINTER_EDITS);
+        apply(libDir, "window gone during start", WINDOW_FUNCTION, WINDOW_ORIGINAL, WINDOW_EDITS);
     }
 
     private static void apply(File libDir, String what, String function, byte[] original, Edit[] edits) {
