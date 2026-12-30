@@ -132,19 +132,21 @@
             android:label="@string/runtime_tools"
             android:theme="@android:style/Theme.Material.Light.DarkActionBar" />
 
-        <!-- Routes every plugin launch, in the main process. -->
+        <!-- Routes every plugin launch, in the main process. The task affinities here and below are
+             this app's own: up to Android 10, apps with the same affinity share their tasks, and
+             each patched game is an app (tools/games.sh). -->
         <activity
             android:name=".PluginSwitchActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:taskAffinity="com.zettabridge.launcher.switch"
+            android:taskAffinity="${applicationId}.switch"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <activity
             android:name=".GuestLaunchActivity"
             android:exported="false"
             android:process=":guest"
-            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:taskAffinity="${applicationId}.guest"
             android:theme="@android:style/Theme.NoDisplay" />
 
         <!-- Stub pool. GuestInstrumentation replaces each with the plugin activity named in the intent. -->
@@ -155,7 +157,7 @@
             android:hardwareAccelerated="true"
             android:launchMode="standard"
             android:process=":guest"
-            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:taskAffinity="${applicationId}.guest"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".Stubs$Landscape"
@@ -165,7 +167,7 @@
             android:launchMode="standard"
             android:process=":guest"
             android:screenOrientation="sensorLandscape"
-            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:taskAffinity="${applicationId}.guest"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".Stubs$Portrait"
@@ -175,7 +177,7 @@
             android:launchMode="standard"
             android:process=":guest"
             android:screenOrientation="sensorPortrait"
-            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:taskAffinity="${applicationId}.guest"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".Stubs$SingleTop"
@@ -184,7 +186,7 @@
             android:hardwareAccelerated="true"
             android:launchMode="singleTop"
             android:process=":guest"
-            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:taskAffinity="${applicationId}.guest"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".Stubs$SingleTask"
@@ -193,7 +195,7 @@
             android:hardwareAccelerated="true"
             android:launchMode="singleTask"
             android:process=":guest"
-            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:taskAffinity="${applicationId}.guest"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity
             android:name=".Stubs$SingleInstance"
@@ -202,7 +204,7 @@
             android:hardwareAccelerated="true"
             android:launchMode="singleInstance"
             android:process=":guest"
-            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:taskAffinity="${applicationId}.guest"
             android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- Activities of the game's Microsoft account library that Android starts itself, from
              PendingIntents the library makes: it can only start what this manifest names. Their
@@ -212,7 +214,7 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode"
             android:exported="false"
             android:process=":guest"
-            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:taskAffinity="${applicationId}.guest"
             android:theme="@android:style/Theme.Material.Light.NoActionBar"
             tools:ignore="MissingClass" />
         <activity
@@ -220,7 +222,7 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode"
             android:exported="false"
             android:process=":guest"
-            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:taskAffinity="${applicationId}.guest"
             android:theme="@android:style/Theme.Material.Light.NoActionBar"
             tools:ignore="MissingClass" />
         <activity
@@ -228,7 +230,7 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode"
             android:exported="false"
             android:process=":guest"
-            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:taskAffinity="${applicationId}.guest"
             android:theme="@android:style/Theme.Material.Light.NoActionBar"
             tools:ignore="MissingClass" />
         <activity
@@ -236,7 +238,7 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode"
             android:exported="false"
             android:process=":guest"
-            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:taskAffinity="${applicationId}.guest"
             android:theme="@android:style/Theme.Material.Light.NoActionBar"
             tools:ignore="MissingClass" />
         <activity
@@ -244,7 +246,7 @@
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|screenSize|smallestScreenSize|layoutDirection|colorMode"
             android:exported="false"
             android:process=":guest"
-            android:taskAffinity="com.zettabridge.launcher.guest"
+            android:taskAffinity="${applicationId}.guest"
             android:theme="@android:style/Theme.Material.Light.NoActionBar"
             tools:ignore="MissingClass" />
         <!-- Custom skins: the game's image pick opens the system file picker here, and the game

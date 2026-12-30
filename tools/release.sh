@@ -1,13 +1,18 @@
 #!/bin/sh
-# One command from a fresh checkout to a release (Git Bash on Windows):
+# One command from a fresh checkout to a release of every game (Git Bash on Windows):
 #   sh tools/release.sh [--install]
-# Sets up whatever is missing, builds the release APK and packs it in
-# out/releases/<versionName>-arm64.<versionCode>/ with its checksum and a record of what went into it. Finished steps are skipped, so re-running
-# only rebuilds. --install then puts it on the connected phone with `adb install -r`, which keeps
-# the worlds (ANDROID_SERIAL picks one of several phones).
+# Sets up whatever is missing, builds a release APK for each game and packs each in a folder of its
+# own, with its checksum and a record of what went into it:
+#   game/minecraft-1.1.5.apk        out/releases/<versionName>-arm64.<versionCode>/
+#   game/BreadixClient_1.1.5.apk    out/releases/BreadixClient-<versionName>-arm64.<versionCode>/
+# A game whose APK is not there is skipped. GAME_APK=<file> releases only that one.
+# Finished setup steps are skipped, so re-running only rebuilds. --install then puts the releases
+# on the connected phone with `adb install -r`, which keeps the worlds (ANDROID_SERIAL picks one of
+# several phones).
 #
-# A new release needs a new versionCode: bump it in android/app/build.gradle.kts. versionName is
-# the game APK's own (1.1.5.1). Re-running with the same versionCode replaces that release.
+# A new release needs a new versionCode, which the games share: bump it in
+# android/app/build.gradle.kts. versionName is the game APK's own (1.1.5.1). Re-running with the
+# same versionCode replaces those releases.
 #
 # Where each piece comes from (each is skipped once present):
 #   Android SDK, NDK r29, JDK 17, Gradle   tools/setup_toolchain_windows.sh, checksum-verified
@@ -27,9 +32,9 @@ BUILD_TOOLS="$SDK/build-tools/35.0.0"
 NDK_DIR="$SDK/ndk/29.0.14206865"
 BOOST="$ROOT/.deps/boost-headers"
 SIGNING="$HOME/.mcpe-arm64/signing.properties"
-export GAME_APK=${GAME_APK:-$ROOT/game/minecraft-1.1.5.apk}
 export JAVA_HOME=${MCPE_JAVA_HOME:-$(cygpath -m "$HOME/.jdks/temurin-17")}
 WSL_DISTRO=${WSL_DISTRO:-Ubuntu-24.04}
+. "$ROOT/tools/games.sh"
 
 INSTALL=0
 case "${1:-}" in
@@ -55,8 +60,24 @@ step "host tools and inputs"
 for tool in git curl unzip sha256sum cmake ninja python3; do
     command -v "$tool" >/dev/null || die "$tool is not on PATH"
 done
-[ -f "$GAME_APK" ] || die "missing game APK: $GAME_APK (copy minecraft-1.1.5.apk into game/)"
-echo "game APK: $GAME_APK"
+# From here on the script's arguments are the game APKs to release.
+set --
+SKIPPED=
+if [ -n "${GAME_APK:-}" ]; then
+    [ -f "$GAME_APK" ] || die "missing game APK: $GAME_APK"
+    set -- "$GAME_APK"
+else
+    for game in "$MINECRAFT_APK" "$BREADIX_APK"; do
+        if [ -f "$game" ]; then
+            set -- "$@" "$game"
+        else
+            SKIPPED="$SKIPPED game/$(basename "$game")"
+        fi
+    done
+    [ $# -gt 0 ] || die "no game APK: copy one or both of$SKIPPED into place"
+fi
+for game in "$@"; do echo "game APK: $game"; done
+[ -z "$SKIPPED" ] || echo "not there, skipped:$SKIPPED"
 
 step "sources"
 # The files are built as they are. With uncommitted changes the commit alone does not rebuild the
@@ -108,63 +129,82 @@ else
 fi
 
 step "build"
-BUILD_TYPE=release sh "$ROOT/tools/build_apk.sh"
+BUILD_TYPE=release sh "$ROOT/tools/build_apk.sh" "$@"
 
-step "release"
-APK="$ROOT/out/MinecraftPE-1.1.5-arm64.apk"
-BADGING=$("$BUILD_TOOLS/aapt2.exe" dump badging "$(cygpath -m "$APK")" | tr -d '\r')
-if printf '%s\n' "$BADGING" | grep -q '^application-debuggable'; then die "the built APK is debuggable"; fi
-PACKAGE_LINE=$(printf '%s\n' "$BADGING" | grep '^package:')
-PACKAGE=$(printf '%s\n' "$PACKAGE_LINE" | sed "s/.* name='\([^']*\)'.*/\1/")
-VERSION_CODE=$(printf '%s\n' "$PACKAGE_LINE" | sed "s/.* versionCode='\([^']*\)'.*/\1/")
-VERSION_NAME=$(printf '%s\n' "$PACKAGE_LINE" | sed "s/.* versionName='\([^']*\)'.*/\1/")
-# versionName is the game's, the same for every release, so the release is named by versionCode too.
-RELEASE="$VERSION_NAME-arm64.$VERSION_CODE"
-CERT=$("$BUILD_TOOLS/apksigner.bat" verify --print-certs "$(cygpath -m "$APK")" 2>/dev/null | tr -d '\r' |
-    sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-[ -n "$CERT" ] || die "apksigner could not verify $APK"
-GAME_INFO=$(unzip -p "$APK" assets/game/info.properties | tr -d '\r')
 NDK_VERSION=$(sed -n 's/^Pkg.Revision *= *//p' "$NDK_DIR/source.properties" | tr -d '\r')
 BOOST_VERSION=$(sed -n 's/^#define BOOST_LIB_VERSION "\(.*\)"/\1/p' "$BOOST/boost/version.hpp")
 
-DEST="$ROOT/out/releases/$RELEASE"
-NAME="MinecraftPE-$RELEASE.apk"
-if [ -d "$DEST" ]; then
-    echo "replacing release $RELEASE (for a new one, bump versionCode in android/app/build.gradle.kts)"
-fi
-rm -rf "$DEST"
-mkdir -p "$DEST"
-cp "$APK" "$DEST/$NAME"
-(cd "$DEST" && sha256sum "$NAME" > SHA256SUMS)
-{
-    echo "Minecraft PE 1.1.5 for arm64-only phones, release $RELEASE"
-    echo
-    echo "apk            $NAME"
-    echo "sha256         $(cut -d' ' -f1 "$DEST/SHA256SUMS")"
-    echo "package        $PACKAGE, versionCode $VERSION_CODE, versionName $VERSION_NAME"
-    echo "signing cert   SHA-256 $CERT"
-    echo "built          $(date -u '+%Y-%m-%d %H:%M UTC')"
-    echo
-    echo "game           $(printf '%s\n' "$GAME_INFO" | sed -n 's/^package=//p'), sha256 $(printf '%s\n' "$GAME_INFO" | sed -n 's/^sha256=//p')"
-    echo "source         $SOURCE"
-    echo "ZettaBridge    $ZETTA_COMMIT + this project's changes (upstream/)"
-    echo "Dynarmic       $DYNARMIC_COMMIT + ZettaBridge's third_party/patches + this project's changes"
-    echo "NDK            $NDK_VERSION"
-    echo "Boost headers  $BOOST_VERSION"
-    echo
-    echo "Install: adb install -r $NAME"
-    echo "It updates an earlier install signed with the same key and keeps its worlds."
-    echo "Built from your own copy of the game: for your own devices, not for distribution."
-} > "$DEST/BUILD-INFO.txt"
-ls -la "$DEST"
+# Packs the app built from a game APK as a release, and sets RELEASED to the released APK.
+pack_release() {
+    identify_game "$1"
+    step "release: $GAME_TITLE"
+    BADGING=$("$BUILD_TOOLS/aapt2.exe" dump badging "$(cygpath -m "$OUT")" | tr -d '\r')
+    if printf '%s\n' "$BADGING" | grep -q '^application-debuggable'; then die "the built APK is debuggable"; fi
+    PACKAGE_LINE=$(printf '%s\n' "$BADGING" | grep '^package:')
+    PACKAGE=$(printf '%s\n' "$PACKAGE_LINE" | sed "s/.* name='\([^']*\)'.*/\1/")
+    VERSION_CODE=$(printf '%s\n' "$PACKAGE_LINE" | sed "s/.* versionCode='\([^']*\)'.*/\1/")
+    VERSION_NAME=$(printf '%s\n' "$PACKAGE_LINE" | sed "s/.* versionName='\([^']*\)'.*/\1/")
+    # versionName is the game's, the same for every release, so the release is named by versionCode too.
+    RELEASE="$VERSION_NAME-arm64.$VERSION_CODE"
+    CERT=$("$BUILD_TOOLS/apksigner.bat" verify --print-certs "$(cygpath -m "$OUT")" 2>/dev/null | tr -d '\r' |
+        sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+    [ -n "$CERT" ] || die "apksigner could not verify $OUT"
+    GAME_INFO=$(unzip -p "$OUT" assets/game/info.properties | tr -d '\r')
+
+    NAME="$GAME_NAME-$RELEASE.apk"
+    # Minecraft PE's release folders keep the name they had before there was a second game.
+    case "$GAME_NAME" in
+        MinecraftPE) DEST="$ROOT/out/releases/$RELEASE" ;;
+        *) DEST="$ROOT/out/releases/$GAME_NAME-$RELEASE" ;;
+    esac
+    if [ -d "$DEST" ]; then
+        echo "replacing $GAME_TITLE $RELEASE (for a new release, bump versionCode in android/app/build.gradle.kts)"
+    fi
+    rm -rf "$DEST"
+    mkdir -p "$DEST"
+    cp "$OUT" "$DEST/$NAME"
+    (cd "$DEST" && sha256sum "$NAME" > SHA256SUMS)
+    {
+        echo "$GAME_TITLE 1.1.5 for arm64-only phones, release $RELEASE"
+        echo
+        echo "apk            $NAME"
+        echo "sha256         $(cut -d' ' -f1 "$DEST/SHA256SUMS")"
+        echo "package        $PACKAGE, versionCode $VERSION_CODE, versionName $VERSION_NAME"
+        echo "signing cert   SHA-256 $CERT"
+        echo "built          $(date -u '+%Y-%m-%d %H:%M UTC')"
+        echo
+        echo "game           $(printf '%s\n' "$GAME_INFO" | sed -n 's/^package=//p'), sha256 $(printf '%s\n' "$GAME_INFO" | sed -n 's/^sha256=//p')"
+        echo "source         $SOURCE"
+        echo "ZettaBridge    $ZETTA_COMMIT + this project's changes (upstream/)"
+        echo "Dynarmic       $DYNARMIC_COMMIT + ZettaBridge's third_party/patches + this project's changes"
+        echo "NDK            $NDK_VERSION"
+        echo "Boost headers  $BOOST_VERSION"
+        echo
+        echo "Install: adb install -r $NAME"
+        echo "It updates an earlier install signed with the same key and keeps its worlds."
+        echo "Built from your own copy of the game: for your own devices, not for distribution."
+    } > "$DEST/BUILD-INFO.txt"
+    ls -la "$DEST"
+    RELEASED="$DEST/$NAME"
+}
+
+# Replaces each game APK in the script's arguments by the APK released from it.
+for game in "$@"; do
+    pack_release "$game"
+    shift
+    set -- "$@" "$RELEASED"
+done
 
 if [ "$INSTALL" = 1 ]; then
     step "install"
-    "$SDK/platform-tools/adb.exe" install -r "$(cygpath -m "$DEST/$NAME")"
+    for apk in "$@"; do
+        "$SDK/platform-tools/adb.exe" install -r "$(cygpath -m "$apk")"
+    done
 fi
 
 step "done"
-echo "release $RELEASE: $DEST/$NAME"
+for apk in "$@"; do echo "release: $apk"; done
+[ -z "$SKIPPED" ] || echo "not there, skipped:$SKIPPED"
 if [ "$NEW_KEY" = 1 ]; then
     echo "A new signing key was created in ~/.mcpe-arm64. Back it up: updates only install over"
     echo "builds signed with the same key."

@@ -2,14 +2,16 @@
 
 Newer phones (Snapdragon 8 Elite, Pixel 7 and later, …) can't run 32-bit apps, so the original
 Minecraft PE 1.1.5 won't install on them. This project turns your own copy of the game into an
-APK that does: the game's 32-bit code is translated to 64-bit while it runs.
+APK that does: the game's 32-bit code is translated to 64-bit while it runs. It does the same for
+Breadix Client 1.1.5.
 
 ## What you need
 
 - A Windows PC with [Git for Windows](https://git-scm.com/) (Git Bash), CMake, Ninja, Python 3,
   curl and unzip on `PATH`.
 - WSL with Ubuntu, for the first build only.
-- The Minecraft PE 1.1.5 APK (`minecraft-1.1.5.apk`), from your own copy of the game.
+- The Minecraft PE 1.1.5 APK (`minecraft-1.1.5.apk`), from your own copy of the game, the Breadix
+  Client APK (`BreadixClient_1.1.5.apk`), or both.
 - A phone with a 64-bit (arm64) CPU and Android 8 or newer.
 
 ## Build
@@ -17,12 +19,13 @@ APK that does: the game's 32-bit code is translated to 64-bit while it runs.
 In Git Bash, from the project folder:
 
 ```sh
-cp /path/to/minecraft-1.1.5.apk game/
+cp /path/to/minecraft-1.1.5.apk /path/to/BreadixClient_1.1.5.apk game/
 sh tools/release.sh
 ```
 
 The first run downloads and sets up everything else it needs, which takes a while. Later runs only
-rebuild. The APK ends up in `out/releases/<version>/`.
+rebuild. Every game in `game/` is built, and a missing one is skipped. The APKs end up in
+`out/releases/<version>/` (Minecraft PE) and `out/releases/BreadixClient-<version>/`.
 
 The first run also creates a signing key in `~/.mcpe-arm64`. **Back it up.** Updates only install
 over a build signed with the same key.
@@ -34,6 +37,8 @@ connected over USB (USB debugging on). The first launch, and the first after eac
 moment to prepare the game. After that it starts straight away.
 
 To update, install the new APK over the old one. Your worlds are kept.
+
+Minecraft PE and Breadix Client are separate apps, so you can have both installed.
 
 ## Good to know
 
@@ -54,7 +59,8 @@ To update, install the new APK over the old one. Your worlds are kept.
   that says where the time went. The setting lasts until the phone restarts.
 - **Problems?** Get the log with `adb logcat -s zbridge zb-launcher mcpe-arm64 MinecraftPE`.
   The *Runtime tools* screen has a report of the last run:
-  `adb shell am start -n com.yxrxtskxy.mcpe.arm64/com.zettabridge.launcher.LibraryActivity`.
+  `adb shell am start -n com.yxrxtskxy.mcpe.arm64/com.zettabridge.launcher.LibraryActivity`
+  (`com.yxrxtskxy.breadix.arm64` for Breadix Client).
 
 How it works, what was changed in the translator, and the details of the build are in
 [docs/technical.md](docs/technical.md).

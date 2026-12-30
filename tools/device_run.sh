@@ -3,14 +3,17 @@
 # existing install (keeps worlds), launch it, wait, then save the whole log to logs/ and print the
 # lines that matter: our tags, the game's, ART/JNI aborts and native crashes.
 #   tools/device_run.sh [seconds to wait, default 25] [--no-install]
+# APK=out/BreadixClient-1.1.5-arm64.apk does the same for Breadix Client.
 set -eu
 # Device paths (/sdcard/...) must reach adb untouched; Git Bash would rewrite them.
 export MSYS_NO_PATHCONV=1
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-ADB=${ADB:-$(cygpath -u "$LOCALAPPDATA")/Android/Sdk/platform-tools/adb.exe}
-PACKAGE=com.yxrxtskxy.mcpe.arm64
+SDK=${ANDROID_SDK_ROOT:-$(cygpath -u "$LOCALAPPDATA")/Android/Sdk}
+ADB=${ADB:-$SDK/platform-tools/adb.exe}
 WAIT=${1:-25}
-APK="$ROOT/out/MinecraftPE-1.1.5-arm64.apk"
+APK=${APK:-$ROOT/out/MinecraftPE-1.1.5-arm64.apk}
+[ -f "$APK" ] || { echo "missing $APK: build it with tools/build_apk.sh" >&2; exit 1; }
+PACKAGE=$("$SDK/build-tools/35.0.0/aapt2.exe" dump packagename "$(cygpath -m "$APK")" | tr -d '\r')
 LOG="$ROOT/logs/device-$(date +%Y%m%d-%H%M%S).log"
 mkdir -p "$ROOT/logs"
 

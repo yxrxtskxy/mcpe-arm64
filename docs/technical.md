@@ -9,6 +9,19 @@ libraries (`libminecraftpe.so`, `libfmod.so`) are translated to ARM64 at run tim
 It also runs the real 32-bit Android linker and bionic, and passes GL/EGL/input/assets/JNI
 calls through to the phone.
 
+**Breadix Client** 1.1.5, a modified Minecraft PE 1.1.5, is patched the same way into an app of its
+own, `out/BreadixClient-1.1.5-arm64.apk`. It adds a library, `libbworldclient.so`. In its
+`libminecraftpe.so` the functions that `GamePatches.java` changes are the original's, byte for byte,
+so all of those fixes apply to it too. `tools/games.sh` lists the games.
+
+| Game APK | Its package | The app's package |
+|---|---|---|
+| `minecraft-1.1.5.apk` | `com.mojang.minecraftpe` | `com.yxrxtskxy.mcpe.arm64` |
+| `BreadixClient_1.1.5.apk` | `com.mojang.minecraftbr` | `com.yxrxtskxy.breadix.arm64` |
+
+The build tells the games apart by the package in the APK, not by the file name, and refuses any
+other. The two apps install next to each other, each with its own private storage.
+
 ## How the APK is put together
 
 ```
@@ -111,7 +124,7 @@ launcher:
 | `upstream/` | ZettaBridge and its Dynarmic, vendored, with this project's changes (see below) made in place. `upstream/README.md` names the upstream commits and shows how to list the changes. |
 | `tools/` | Toolchain setup, fetch, build and signing scripts. |
 | `tests/` | Local load test: Minecraft's libraries through the real guest linker on this PC. |
-| `game/` | Put `minecraft-1.1.5.apk` here (not committed). |
+| `game/` | Put `minecraft-1.1.5.apk`, `BreadixClient_1.1.5.apk` or both here (not committed). |
 | `build/`, `out/`, `.deps/` | Generated. |
 
 ## Changes to ZettaBridge
@@ -124,6 +137,11 @@ In `upstream/ZettaBridge`.
 - **Dropped `DT_NEEDED libOpenSLES.so`** at import (`elf_fixups.cpp`, `fix_guest_lib.py`). The game
   links OpenSL ES without importing anything from it. FMOD's own runtime probe then fails cleanly,
   and FMOD plays through its Java AudioTrack output instead.
+- **`libGLESv3.so` guest stub.** A library that renders through GLES 3 lists `libGLESv3.so` as a
+  dependency, and without it in the guest the linker refuses to load that library (`library
+  "libGLESv3.so" not found`). The stub exports what the `libGLESv2.so` stub does and shares its
+  host calls, so no host-call number moved (`gen_stubs.py`). Minecraft PE 1.1.5 itself needs only
+  `libEGL.so`; Breadix Client's `libbworldclient.so` needs this.
 - **CP15 generic timer** (CNTVCT/CNTFRQ) and a logged no-op for every other unhandled coprocessor
   access. OpenSSL's CPU probe in the game's static constructors reads CNTVCT, and before this
   change Dynarmic aborted the whole process at JIT time.
@@ -316,12 +334,14 @@ In `upstream/ZettaBridge/third_party/dynarmic`, on top of ZettaBridge's own two 
 One command, in Git Bash:
 
 ```sh
-cp /path/to/minecraft-1.1.5.apk game/
-sh tools/release.sh               # add --install to put it on the connected phone
+cp /path/to/minecraft-1.1.5.apk /path/to/BreadixClient_1.1.5.apk game/
+sh tools/release.sh               # add --install to put them on the connected phone
 ```
 
-The result is in `out/releases/<versionName>-arm64.<versionCode>/`:
-- `MinecraftPE-<versionName>-arm64.<versionCode>.apk`
+It releases every game that is in `game/` and says which one is not. `GAME_APK=<file>` in front
+releases only that one. Minecraft PE's release is in `out/releases/<versionName>-arm64.<versionCode>/`,
+Breadix Client's in `out/releases/BreadixClient-<versionName>-arm64.<versionCode>/`:
+- `MinecraftPE-<versionName>-arm64.<versionCode>.apk`, or `BreadixClient-...`
 - `SHA256SUMS`
 - `BUILD-INFO.txt`, which records the game APK, the commit it was built from, the upstream
   ZettaBridge and Dynarmic commits, the signing certificate and the toolchain.
@@ -339,14 +359,16 @@ Git, curl, unzip, CMake, Ninja and Python 3 must be on `PATH`. WSL is used only 
 the Boost headers are missing.
 
 **Versions.** The app's `versionName` is the game's own, read from the game APK at build time
-(`1.1.5.1`). For a new release, bump `versionCode` in `android/app/build.gradle.kts`. Re-running
-with the same `versionCode` replaces that release, under the same file name. So bump it before
-giving an APK to anyone: two different builds with one name are easy to mix up on a phone.
+(`1.1.5.1`, or `1.1.5.0` for Breadix Client). For a new release, bump `versionCode` in
+`android/app/build.gradle.kts`; both games use it. Re-running with the same `versionCode` replaces
+those releases, under the same file names. So bump it before giving an APK to anyone: two different
+builds with one name are easy to mix up on a phone.
 
 **Uncommitted changes.** `release.sh` builds the files as they are, committed or not. If some
 changes are uncommitted, `BUILD-INFO.txt` says so, because the commit alone would not rebuild that
 release. For a quick test build without a release folder, `sh tools/build_apk.sh` builds
-`out/MinecraftPE-1.1.5-arm64.apk`. `BUILD_TYPE=debug` makes that build debuggable.
+`out/MinecraftPE-1.1.5-arm64.apk`, and `sh tools/build_apk.sh game/BreadixClient_1.1.5.apk` builds
+`out/BreadixClient-1.1.5-arm64.apk`. `BUILD_TYPE=debug` makes that build debuggable.
 
 **Signing key.** Keep `~/.mcpe-arm64/`, which holds the key and its passwords. An update only
 installs over a build signed with the same key.
@@ -474,7 +496,8 @@ no icon or shortcut. It opens from the "could not be started" screen, or with
 `adb shell am start -n com.yxrxtskxy.mcpe.arm64/com.zettabridge.launcher.LibraryActivity`. Then
 `adb logcat -s zbridge zb-launcher mcpe-arm64 MinecraftPE`. With a debug build
 (`BUILD_TYPE=debug sh tools/build_apk.sh`), `adb shell run-as com.yxrxtskxy.mcpe.arm64 cat
-files/zb-runtime-report.txt` reads the report directly.
+files/zb-runtime-report.txt` reads the report directly. For Breadix Client the package is
+`com.yxrxtskxy.breadix.arm64` in both.
 
 ## Licences
 

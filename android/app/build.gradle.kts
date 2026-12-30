@@ -28,8 +28,9 @@ if (signingPropsFile.isFile) {
 val keystore: File? = signingProps.getProperty("storeFile")?.let { path -> File(path) }
 val hasKey = keystore != null && keystore.isFile
 
-// The app takes the game's own versionName (1.1.5.1), which tools/build_apk.sh reads from the
-// game APK into info.properties. versionCode stays this project's counter: bump it per release.
+// info.properties is written by tools/build_apk.sh for the game it is building. It holds the app's
+// package, one per game (tools/games.sh), and the game's own versionName (1.1.5.1). versionCode
+// stays this project's counter, the same for every game: bump it per release.
 val gameInfo = Properties()
 val gameInfoFile = File(appInputs, "assets/game/info.properties")
 if (gameInfoFile.isFile) {
@@ -42,7 +43,7 @@ android {
     buildToolsVersion = "35.0.0"
 
     defaultConfig {
-        applicationId = "com.yxrxtskxy.mcpe.arm64"
+        applicationId = gameInfo.getProperty("applicationId")
         minSdk = 26
         targetSdk = 35
         versionCode = 7
